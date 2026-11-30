@@ -257,6 +257,42 @@
     </div>
   </nav>
 
+  <!-- Receipt Bulk Upload Staging / Review Modal -->
+  <div id="receiptModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs overflow-y-auto p-4">
+    <div class="bg-white w-full max-w-lg mx-auto my-6 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div class="flex justify-between items-center">
+        <div>
+          <h3 class="font-bold text-base text-stone-900">🧾 Review Receipt Items</h3>
+          <p class="text-[11px] text-stone-500">Edit expiry dates, categories, or untick items before saving</p>
+        </div>
+        <button onclick="closeReceiptModal()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 bg-stone-50 p-2.5 rounded-xl border border-stone-200 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-stone-600">Store:</span>
+          <select id="rcStore" onchange="RECEIPT_DRAFT.store=this.value" class="bg-white border border-stone-300 rounded-lg px-2 py-1 font-semibold text-stone-800">
+            <option value="Woolworths">🟢 Woolworths</option>
+            <option value="Coles">🔴 Coles</option>
+            <option value="Aldi">🔵 Aldi</option>
+            <option value="Other">🟣 Other Store</option>
+          </select>
+        </div>
+        <label class="flex items-center gap-1.5 font-medium text-stone-700 cursor-pointer">
+          <input id="rcSyncPrices" type="checkbox" checked class="accent-emerald-700" />
+          <span>Update Price Book</span>
+        </label>
+      </div>
+
+      <div id="receiptItemsList" class="space-y-2 max-h-[55vh] overflow-y-auto pr-0.5"></div>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeReceiptModal()" class="w-1/3 bg-stone-100 text-stone-700 font-semibold py-2.5 rounded-xl text-sm">Cancel</button>
+        <button onclick="confirmReceiptUpload()" class="w-2/3 bg-emerald-900 text-white font-bold py-2.5 rounded-xl text-sm">Add Selected to Pantry</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbzVuXDgVXdOjiQJ8BHcHcfdo8GVAwVv9agwr_At-LVbaTHLBePt-MBoj_yAiq8RhurgJA/exec';
 
@@ -270,6 +306,7 @@
     let ACTIVE_SERVINGS = 4;
     let QR_SCANNER = null;
     let LOADING_TIMER = null;
+    let RECEIPT_DRAFT = { store: 'Woolworths', customStoreName: '', items: [] };
 
     const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -1181,13 +1218,17 @@
               + '</div></div>';
           }).join('');
 
-      app.innerHTML = '<div class="grid grid-cols-2 gap-2">'
-        + '<button onclick="openBarcodeScanner()" class="bg-emerald-900 text-white rounded-2xl p-3.5 text-left space-y-0.5 shadow-2xs active:scale-[0.99] transition">'
-        + '<p class="font-bold text-sm">🏁 Scan Barcode</p>'
-        + '<p class="text-[11px] text-emerald-200">Live camera lookup</p></button>'
-        + '<label class="bg-stone-800 text-white rounded-2xl p-3.5 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
-        + '<p class="font-bold text-sm">📷 Scan Photo</p>'
-        + '<p class="text-[11px] text-stone-300">Fridge or garden basket</p>'
+      app.innerHTML = '<div class="grid grid-cols-3 gap-2">'
+        + '<button onclick="openBarcodeScanner()" class="bg-emerald-900 text-white rounded-2xl p-3 text-left space-y-0.5 shadow-2xs active:scale-[0.99] transition">'
+        + '<p class="font-bold text-xs">🏁 Barcode</p>'
+        + '<p class="text-[10px] text-emerald-200">Live camera</p></button>'
+        + '<label class="bg-amber-700 text-white rounded-2xl p-3 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
+        + '<p class="font-bold text-xs">🧾 Receipt</p>'
+        + '<p class="text-[10px] text-amber-100">Bulk + expiry</p>'
+        + '<input type="file" accept="image/*" onchange="handleReceiptUpload(event)" class="hidden" /></label>'
+        + '<label class="bg-stone-800 text-white rounded-2xl p-3 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
+        + '<p class="font-bold text-xs">📷 Photo</p>'
+        + '<p class="text-[10px] text-stone-300">Fridge/garden</p>'
         + '<input type="file" accept="image/*" capture="environment" onchange="handlePhoto(event)" class="hidden" /></label></div>'
         + '<div class="bg-white p-3 rounded-2xl border border-stone-200 space-y-2">'
         + '<div class="flex gap-2">'
@@ -1345,6 +1386,169 @@
         }
       };
       reader.readAsDataURL(file);
+    }
+
+    function handleReceiptUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      e.target.value = '';
+      setStatus('Reading receipt with Gemini...');
+      startLoading('Extracting groceries & expiry estimates...', 35, true);
+
+      const reader = new FileReader();
+      reader.onload = async function() {
+        try {
+          const base64 = reader.result.split(',')[1];
+          const res = await apiPost('scanReceiptPhoto', { base64: base64, mimeType: file.type });
+          const rawStore = String((res && res.store) || '').trim();
+          let mappedStore = 'Other';
+          if (/wool/i.test(rawStore)) mappedStore = 'Woolworths';
+          else if (/coles/i.test(rawStore)) mappedStore = 'Coles';
+          else if (/aldi/i.test(rawStore)) mappedStore = 'Aldi';
+
+          const extracted = (res && Array.isArray(res.items)) ? res.items : [];
+          if (extracted.length === 0) {
+            setStatus('No food items detected on receipt.');
+            return;
+          }
+
+          RECEIPT_DRAFT = {
+            store: mappedStore,
+            customStoreName: mappedStore === 'Other' ? (rawStore || 'Other') : mappedStore,
+            items: extracted.map(it => ({
+              selected: true,
+              item: String(it.item || '').trim(),
+              location: ['Fridge (Use First)', 'Freezer Stash', 'Pantry Staples', 'Spices & Herbs'].includes(it.location)
+                ? it.location
+                : 'Pantry Staples',
+              expiry: /^\d{4}-\d{2}-\d{2}$/.test(String(it.expiry || '')) ? String(it.expiry) : '',
+              price: (typeof it.price === 'number' && !isNaN(it.price)) ? it.price : null,
+              packSize: String(it.packSize || '').trim(),
+              notes: String(it.notes || '').trim()
+            }))
+          };
+
+          document.getElementById('rcStore').value = mappedStore;
+          renderReceiptReviewModal();
+          document.getElementById('receiptModal').classList.remove('hidden');
+          setStatus('Review ' + RECEIPT_DRAFT.items.length + ' receipt items ✓');
+        } catch (err) {
+          setStatus('Receipt Error: ' + err.message);
+        } finally {
+          stopLoading();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderReceiptReviewModal() {
+      const locs = ['Fridge (Use First)', 'Freezer Stash', 'Pantry Staples', 'Spices & Herbs'];
+      document.getElementById('receiptItemsList').innerHTML = RECEIPT_DRAFT.items.map((it, idx) => {
+        const locOpts = locs.map(l =>
+          '<option value="' + l + '"' + (it.location === l ? ' selected' : '') + '>' + l + '</option>'
+        ).join('');
+        const priceBadge = it.price !== null
+          ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">$' + it.price.toFixed(2) + '</span>'
+          : '';
+
+        return '<div class="p-3 rounded-xl border ' + (it.selected ? 'border-stone-300 bg-white' : 'border-stone-200 bg-stone-50 opacity-60') + ' space-y-2">'
+          + '<div class="flex items-center gap-2">'
+          + '<input type="checkbox"' + (it.selected ? ' checked' : '') + ' onchange="RECEIPT_DRAFT.items[' + idx + '].selected=this.checked; renderReceiptReviewModal()" class="w-4 h-4 accent-emerald-700 shrink-0" />'
+          + '<input type="text" value="' + esc(it.item) + '" oninput="RECEIPT_DRAFT.items[' + idx + '].item=this.value" class="flex-1 text-sm font-semibold bg-stone-50 border border-stone-200 rounded-lg px-2 py-1" />'
+          + priceBadge
+          + '</div>'
+          + '<div class="grid grid-cols-2 gap-2 pl-6 text-xs">'
+          + '<select onchange="RECEIPT_DRAFT.items[' + idx + '].location=this.value" class="bg-stone-50 border border-stone-200 rounded-lg px-2 py-1 text-stone-700">' + locOpts + '</select>'
+          + '<div class="flex items-center gap-1">'
+          + '<span class="text-[10px] text-stone-400 shrink-0">Exp:</span>'
+          + '<input type="date" value="' + esc(it.expiry) + '" onchange="RECEIPT_DRAFT.items[' + idx + '].expiry=this.value" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded-lg px-1.5 py-1 text-stone-700" />'
+          + '</div></div></div>';
+      }).join('');
+    }
+
+    function closeReceiptModal() {
+      document.getElementById('receiptModal').classList.add('hidden');
+    }
+
+    async function confirmReceiptUpload() {
+      const chosen = RECEIPT_DRAFT.items.filter(it => it.selected && it.item.trim());
+      if (chosen.length === 0) {
+        closeReceiptModal();
+        return;
+      }
+
+      const updatePrices = document.getElementById('rcSyncPrices').checked;
+      const store = document.getElementById('rcStore').value;
+      const today = new Date().toISOString().slice(0, 10);
+      let priceBookChanged = false;
+
+      chosen.slice().reverse().forEach(it => {
+        const d = daysUntilExpiry(it.expiry);
+        const status = (it.location === 'Fridge (Use First)' || (d !== null && d <= 7))
+          ? 'Use This Week'
+          : 'In Stock';
+        const noteParts = ['Receipt (' + store + ')'];
+        if (it.packSize) noteParts.push(it.packSize);
+        if (it.notes) noteParts.push(it.notes);
+
+        STATE.inventory.unshift({
+          'Source / Location': it.location,
+          'Item': it.item.trim(),
+          'Status': status,
+          'Use By / Notes': noteParts.join(' • '),
+          'Expiry Date': it.expiry || ''
+        });
+
+        if (updatePrices && it.price !== null) {
+          const cleanName = canonicalizeItemName(it.item);
+          if (cleanName) {
+            let pIdx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === cleanName);
+            let entry = pIdx >= 0 ? Object.assign({}, STATE.priceBook[pIdx]) : {
+              'Item': cleanName,
+              'Woolworths Price': '',
+              'Coles Price': '',
+              'Special / Notes': '',
+              'Last Updated': today,
+              'Pack Size': '',
+              'Aldi Price': '',
+              'Other Cheaper Store': '',
+              'Other Cheaper Price': ''
+            };
+
+            if (store === 'Woolworths') entry['Woolworths Price'] = it.price;
+            else if (store === 'Coles') entry['Coles Price'] = it.price;
+            else if (store === 'Aldi') entry['Aldi Price'] = it.price;
+            else {
+              entry['Other Cheaper Store'] = RECEIPT_DRAFT.customStoreName || 'Other';
+              entry['Other Cheaper Price'] = it.price;
+            }
+            if (it.packSize && !entry['Pack Size']) entry['Pack Size'] = it.packSize;
+            entry['Last Updated'] = today;
+
+            if (pIdx >= 0) STATE.priceBook[pIdx] = entry;
+            else STATE.priceBook.unshift(entry);
+            priceBookChanged = true;
+          }
+        }
+      });
+
+      closeReceiptModal();
+      render();
+      setStatus('Saving ' + chosen.length + ' receipt items...');
+      startLoading('Saving items to Pantry' + (priceBookChanged ? ' & Price Book...' : '...'), 55, true);
+      try {
+        let latestData = await apiPost('saveInventory', STATE.inventory);
+        if (priceBookChanged) {
+          latestData = await apiPost('savePriceBook', STATE.priceBook);
+        }
+        applyState(latestData);
+        setStatus('Added ' + chosen.length + ' items from receipt ✓');
+        render();
+      } catch (err) {
+        setStatus('Save Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
     }
 
     function renderShop(app) {
