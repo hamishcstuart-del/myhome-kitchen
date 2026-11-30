@@ -13,13 +13,22 @@
 </head>
 <body class="bg-stone-50 text-stone-900 pb-24">
 
-  <header class="sticky top-0 z-20 bg-emerald-900 text-white px-4 pt-4 pb-3 shadow">
-    <div class="flex items-center justify-between">
+  <header class="sticky top-0 z-20 bg-emerald-900 text-white shadow">
+    <div class="px-4 pt-4 pb-3 flex items-center justify-between">
       <div>
         <h1 class="text-lg font-bold tracking-tight">MyHome Kitchen</h1>
         <p id="syncStatus" class="text-xs text-emerald-200">Connecting to Google Sheet...</p>
       </div>
       <button onclick="loadAll()" class="bg-emerald-800 active:bg-emerald-700 text-xs px-3 py-1.5 rounded-full font-medium">↻ Sync</button>
+    </div>
+    <div id="loadingBarWrap" class="hidden bg-emerald-950/90 px-4 py-1.5 space-y-1 border-t border-emerald-800">
+      <div class="flex items-center justify-between text-[11px] text-emerald-100">
+        <span id="loadingBarText" class="truncate">Loading...</span>
+        <span id="loadingBarPct" class="font-bold ml-2 shrink-0"></span>
+      </div>
+      <div class="w-full h-1.5 bg-emerald-800 rounded-full overflow-hidden">
+        <div id="loadingBarFill" class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: 15%"></div>
+      </div>
     </div>
   </header>
 
@@ -32,7 +41,6 @@
 
   <main id="app" class="p-4 max-w-lg mx-auto space-y-4"></main>
 
-  <!-- Recipe Detail Modal -->
   <div id="recipeModal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs overflow-y-auto">
     <div class="bg-white min-h-screen sm:min-h-0 sm:my-8 sm:max-w-lg sm:mx-auto sm:rounded-2xl p-5 space-y-4">
       <div class="flex justify-between items-start gap-3">
@@ -74,9 +82,8 @@
     </div>
   </div>
 
-  <!-- Price Book Modal -->
   <div id="priceModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4 shadow-xl">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-3.5 shadow-xl">
       <div class="flex justify-between items-center">
         <h3 class="font-bold text-base text-stone-900">Log Store Prices</h3>
         <button onclick="closePriceModal()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
@@ -91,14 +98,28 @@
           <input id="pmPack" type="text" placeholder="e.g. 500g" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-sm" />
         </div>
       </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-3 gap-2">
         <div>
-          <label class="block text-xs font-semibold text-emerald-700 mb-1">🟢 Woolworths ($)</label>
-          <input id="pmWoolies" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+          <label class="block text-[11px] font-semibold text-emerald-700 mb-1">🟢 Woolies ($)</label>
+          <input id="pmWoolies" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-rose-700 mb-1">🔴 Coles ($)</label>
-          <input id="pmColes" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+          <label class="block text-[11px] font-semibold text-rose-700 mb-1">🔴 Coles ($)</label>
+          <input id="pmColes" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-sky-700 mb-1">🔵 Aldi ($)</label>
+          <input id="pmAldi" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-sm" />
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2 pt-1 border-t border-stone-100">
+        <div class="col-span-2">
+          <label class="block text-[11px] font-semibold text-purple-700 mb-1">🟣 Other Cheaper Store</label>
+          <input id="pmOtherStore" type="text" placeholder="e.g. IGA, Harris Farm" class="w-full border border-stone-300 rounded-xl px-2.5 py-1.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-purple-700 mb-1">Other ($)</label>
+          <input id="pmOtherPrice" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-2.5 py-1.5 text-sm" />
         </div>
       </div>
       <div>
@@ -109,7 +130,6 @@
     </div>
   </div>
 
-  <!-- Live Barcode Scanner Modal -->
   <div id="barcodeModal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-xl">
       <div class="flex justify-between items-center">
@@ -117,7 +137,7 @@
         <button onclick="closeBarcodeScanner()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
       </div>
       <div id="barcodeReader" class="w-full rounded-xl overflow-hidden bg-stone-900 min-h-[220px]"></div>
-      <p id="barcodeStatus" class="text-xs text-stone-500 text-center">Point camera at a Woolies/Coles barcode...</p>
+      <p id="barcodeStatus" class="text-xs text-stone-500 text-center">Point camera at a Woolies/Coles/Aldi barcode...</p>
       <div class="flex gap-2 pt-1 border-t border-stone-100">
         <input id="manualBarcode" type="text" inputmode="numeric" placeholder="Or type barcode number..." class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-xs" />
         <button onclick="handleBarcodeFound(document.getElementById('manualBarcode').value)" class="bg-emerald-800 text-white px-3 py-2 rounded-xl text-xs font-bold">Lookup</button>
@@ -153,6 +173,7 @@
     let ACTIVE_RECIPE = null;
     let ACTIVE_SERVINGS = 4;
     let QR_SCANNER = null;
+    let LOADING_TIMER = null;
 
     const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -183,7 +204,38 @@
       document.getElementById('syncStatus').textContent = msg;
     }
 
-    // Unified API helper: uses fetch() on GitHub Pages, falls back to google.script.run if opened inside Apps Script
+    // Loading bar: auto-appears after 1s for normal calls, or immediately for heavy multi-step jobs
+    function startLoading(label, pct, immediate) {
+      clearTimeout(LOADING_TIMER);
+      const showFn = function() {
+        document.getElementById('loadingBarWrap').classList.remove('hidden');
+        updateLoading(label, pct || 25);
+      };
+      if (immediate) showFn();
+      else LOADING_TIMER = setTimeout(showFn, 1000);
+    }
+
+    function updateLoading(label, pct) {
+      const wrap = document.getElementById('loadingBarWrap');
+      wrap.classList.remove('hidden');
+      if (label) document.getElementById('loadingBarText').textContent = label;
+      if (typeof pct === 'number') {
+        const clamped = Math.max(5, Math.min(100, Math.round(pct)));
+        document.getElementById('loadingBarFill').style.width = clamped + '%';
+        document.getElementById('loadingBarPct').textContent = clamped + '%';
+      }
+    }
+
+    function stopLoading() {
+      clearTimeout(LOADING_TIMER);
+      const wrap = document.getElementById('loadingBarWrap');
+      if (!wrap.classList.contains('hidden')) {
+        document.getElementById('loadingBarFill').style.width = '100%';
+        document.getElementById('loadingBarPct').textContent = '100%';
+        setTimeout(function() { wrap.classList.add('hidden'); }, 350);
+      }
+    }
+
     async function apiPost(action, payload) {
       const res = await fetch(API_URL, {
         method: 'POST',
@@ -209,6 +261,7 @@
 
     async function loadAll() {
       setStatus('Syncing with Google Sheet...');
+      startLoading('Syncing recipes, pantry & prices...', 35, false);
       try {
         const res = await fetch(API_URL + '?api=data');
         const data = await res.json();
@@ -218,6 +271,8 @@
         render();
       } catch (err) {
         setStatus('Sync Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
@@ -648,11 +703,13 @@
         'Servings Needed': mealType === 'Base' ? 4 : 8,
         'Notes': ''
       });
+      render();
       syncPlan();
     }
 
     function removePlanRow(idx) {
       STATE.weeklyPlan.splice(idx, 1);
+      render();
       syncPlan();
     }
 
@@ -709,7 +766,9 @@
         }
       });
 
+      render();
       setStatus('Saving Smart Pantry Plan...');
+      startLoading('Saving Smart Pantry Plan...', 50, false);
       try {
         const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
         applyState(data);
@@ -717,11 +776,14 @@
         render();
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
     async function syncPlan() {
       setStatus('Saving plan...');
+      startLoading('Saving weekly plan...', 50, false);
       try {
         const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
         applyState(data);
@@ -729,6 +791,8 @@
         render();
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
@@ -810,6 +874,7 @@
       }).concat(existingExtras);
 
       setStatus('Building shopping list...');
+      startLoading('Saving merged shopping list...', 55, false);
       try {
         const data = await apiPost('saveShoppingList', items);
         applyState(data);
@@ -817,6 +882,8 @@
         setTab('shop');
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
@@ -910,7 +977,7 @@
           },
           function() {}
         ).then(function() {
-          document.getElementById('barcodeStatus').textContent = 'Point camera at a Woolies/Coles barcode...';
+          document.getElementById('barcodeStatus').textContent = 'Point camera at a Woolies/Coles/Aldi barcode...';
         }).catch(function(err) {
           document.getElementById('barcodeStatus').textContent = 'Camera unavailable (' + err + '). Type barcode below.';
         });
@@ -939,6 +1006,7 @@
         QR_SCANNER = null;
       }
 
+      startLoading('Looking up barcode ' + cleanCode + '...', 45, false);
       try {
         const res = await apiPost('lookupBarcode', { barcode: cleanCode });
         closeBarcodeScanner();
@@ -951,7 +1019,8 @@
             'Expiry Date': ''
           });
           setStatus('Added: ' + res.item + ' ✓');
-          syncInv();
+          render();
+          syncInv(true);
         } else {
           setStatus('Barcode ' + cleanCode + ' not in Open Food Facts — type item name below');
           const inp = document.getElementById('newInvItem');
@@ -960,6 +1029,8 @@
       } catch (err) {
         closeBarcodeScanner();
         setStatus('Barcode Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
@@ -975,35 +1046,42 @@
         'Use By / Notes': 'Added via app',
         'Expiry Date': exp || ''
       });
-      syncInv();
+      render();
+      syncInv(true);
     }
 
     function deleteInv(idx) {
       STATE.inventory.splice(idx, 1);
-      syncInv();
+      render();
+      syncInv(true);
     }
 
     function updateInvExpiry(idx, val) {
       STATE.inventory[idx]['Expiry Date'] = val;
-      syncInv();
+      render();
+      syncInv(true);
     }
 
     function cycleStatus(idx) {
       const order = ['Use This Week', 'In Stock', 'Low / Out'];
       const cur = order.indexOf(STATE.inventory[idx]['Status']);
       STATE.inventory[idx]['Status'] = order[(cur + 1) % order.length];
-      syncInv();
+      render();
+      syncInv(true);
     }
 
-    async function syncInv() {
-      setStatus('Updating pantry...');
+    async function syncInv(silent) {
+      setStatus('Saving pantry...');
+      if (!silent) startLoading('Syncing pantry to Google Sheet...', 50, false);
       try {
         const data = await apiPost('saveInventory', STATE.inventory);
         applyState(data);
         setStatus('Pantry synced ✓');
-        render();
+        if (!silent) render();
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        if (!silent) stopLoading();
       }
     }
 
@@ -1011,6 +1089,7 @@
       const file = e.target.files[0];
       if (!file) return;
       setStatus('Scanning photo with Gemini...');
+      startLoading('Analyzing photo with Gemini AI...', 40, true);
       const reader = new FileReader();
       reader.onload = async function() {
         try {
@@ -1021,6 +1100,8 @@
           render();
         } catch (err) {
           setStatus('Scan error: ' + err.message);
+        } finally {
+          stopLoading();
         }
       };
       reader.readAsDataURL(file);
@@ -1029,6 +1110,7 @@
     function renderShop(app) {
       let wooliesTotal = 0;
       let colesTotal = 0;
+      let aldiTotal = 0;
       let bestMixTotal = 0;
       let pricedCount = 0;
 
@@ -1037,26 +1119,36 @@
         if (!p) return;
         const w = parsePrice(p['Woolworths Price']);
         const c = parsePrice(p['Coles Price']);
-        if (w !== null || c !== null) {
-          const packs = calcPacksNeeded(item['Item'], p['Pack Size']);
-          const wCost = (w !== null ? w : c) * packs;
-          const cCost = (c !== null ? c : w) * packs;
-          pricedCount++;
-          wooliesTotal += wCost;
-          colesTotal += cCost;
-          bestMixTotal += Math.min(wCost, cCost);
-        }
+        const a = parsePrice(p['Aldi Price']);
+        const o = parsePrice(p['Other Cheaper Price']);
+        const available = [w, c, a, o].filter(v => v !== null);
+        if (available.length === 0) return;
+
+        const packs = calcPacksNeeded(item['Item'], p['Pack Size']);
+        const fallback = Math.min.apply(null, [w, c, a].filter(v => v !== null));
+        const safeFallback = isFinite(fallback) ? fallback : available[0];
+
+        const wCost = (w !== null ? w : safeFallback) * packs;
+        const cCost = (c !== null ? c : safeFallback) * packs;
+        const aCost = (a !== null ? a : safeFallback) * packs;
+        const mixCandidates = [w, c, a, o].filter(v => v !== null).map(v => v * packs);
+
+        pricedCount++;
+        wooliesTotal += wCost;
+        colesTotal += cCost;
+        aldiTotal += aCost;
+        bestMixTotal += Math.min.apply(null, mixCandidates);
       });
 
-      const bestSingle = Math.min(wooliesTotal, colesTotal);
+      const bestSingle = Math.min(wooliesTotal, colesTotal, aldiTotal);
       const mixSavings = Math.max(0, bestSingle - bestMixTotal);
       const mixSub = pricedCount > 0 && mixSavings > 0.01
         ? '<p class="text-[10px] font-semibold text-amber-700 mt-0.5">Save $' + mixSavings.toFixed(2) + '</p>'
         : '';
 
       const summaryNote = pricedCount > 0
-        ? 'Based on ' + pricedCount + ' of ' + STATE.shoppingList.length + ' items in Price Book • Tap <strong>$</strong> to set pack size &amp; price'
-        : 'Tap <strong>🔍 Specials</strong> or <strong>🟢 W</strong> / <strong>🔴 C</strong> to check prices, then tap <strong>$</strong>';
+        ? 'Based on ' + pricedCount + ' of ' + STATE.shoppingList.length + ' items • Smart cache skips items updated since Wed'
+        : 'Tap <strong>🔍 Specials</strong> to fetch Woolies, Coles &amp; Aldi prices';
 
       const itemsHtml = STATE.shoppingList.length === 0
         ? '<p class="text-sm text-stone-500">No items yet. Build your list from the Plan tab or add extras above!</p>'
@@ -1064,14 +1156,24 @@
             const q = encodeURIComponent(cleanSearchTerm(item['Item']));
             const wUrl = 'https://www.woolworths.com.au/shop/search/products?searchTerm=' + q;
             const cUrl = 'https://www.coles.com.au/search/products?q=' + q;
+            const aUrl = 'https://www.aldi.com.au/results?q=' + q;
             const p = findPriceEntry(item['Item']);
             const w = p ? parsePrice(p['Woolworths Price']) : null;
             const c = p ? parsePrice(p['Coles Price']) : null;
+            const a = p ? parsePrice(p['Aldi Price']) : null;
+            const oPrice = p ? parsePrice(p['Other Cheaper Price']) : null;
+            const oStore = p ? String(p['Other Cheaper Store'] || '').trim() : '';
+
             const packs = p ? calcPacksNeeded(item['Item'], p['Pack Size']) : 1;
             const wTotal = w !== null ? w * packs : null;
             const cTotal = c !== null ? c * packs : null;
-            const wBest = wTotal !== null && (cTotal === null || wTotal <= cTotal);
-            const cBest = cTotal !== null && (wTotal === null || cTotal < wTotal);
+            const aTotal = a !== null ? a * packs : null;
+            const oTotal = (oPrice !== null && oStore) ? oPrice * packs : null;
+
+            const mainTotals = [wTotal, cTotal, aTotal].filter(v => v !== null);
+            const bestMain = mainTotals.length > 0 ? Math.min.apply(null, mainTotals) : Infinity;
+            const otherIsCheaper = oTotal !== null && oTotal < bestMain;
+            const overallBest = otherIsCheaper ? oTotal : bestMain;
 
             let priceRow = '';
             if (p) {
@@ -1083,12 +1185,19 @@
                 chips += '<span class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-500">' + esc(p['Pack Size']) + '</span>';
               }
               if (wTotal !== null) {
-                const wCls = wBest ? 'bg-emerald-100 text-emerald-900 font-bold' : 'bg-stone-100 text-stone-600';
+                const wCls = (wTotal === overallBest) ? 'bg-emerald-100 text-emerald-900 font-bold' : 'bg-stone-100 text-stone-600';
                 chips += '<span class="px-2 py-0.5 rounded-full ' + wCls + '">🟢 $' + wTotal.toFixed(2) + '</span>';
               }
               if (cTotal !== null) {
-                const cCls = cBest ? 'bg-rose-100 text-rose-900 font-bold' : 'bg-stone-100 text-stone-600';
+                const cCls = (cTotal === overallBest) ? 'bg-rose-100 text-rose-900 font-bold' : 'bg-stone-100 text-stone-600';
                 chips += '<span class="px-2 py-0.5 rounded-full ' + cCls + '">🔴 $' + cTotal.toFixed(2) + '</span>';
+              }
+              if (aTotal !== null) {
+                const aCls = (aTotal === overallBest) ? 'bg-sky-100 text-sky-900 font-bold' : 'bg-stone-100 text-stone-600';
+                chips += '<span class="px-2 py-0.5 rounded-full ' + aCls + '">🔵 $' + aTotal.toFixed(2) + '</span>';
+              }
+              if (otherIsCheaper) {
+                chips += '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 font-bold">🟣 ' + esc(oStore) + ' $' + oTotal.toFixed(2) + '</span>';
               }
               if (p['Special / Notes']) {
                 chips += '<span class="text-amber-800 font-medium">★ ' + esc(p['Special / Notes']) + '</span>';
@@ -1102,37 +1211,42 @@
             const strikeCls = item['Checked'] ? ' line-through text-stone-400' : '';
 
             return '<div class="bg-white p-3 rounded-xl border border-stone-200 space-y-2">'
-              + '<div class="flex items-start gap-3">'
+              + '<div class="flex items-start gap-2.5">'
               + '<input type="checkbox"' + checkedAttr + ' onchange="toggleShop(' + idx + ')" class="w-4 h-4 mt-1 accent-emerald-700 shrink-0" />'
               + '<div class="flex-1 min-w-0' + strikeCls + '">'
               + '<p class="text-sm font-medium">' + esc(item['Item']) + '</p>'
               + '<p class="text-[11px] text-stone-400">' + esc(item['Total Quantity Needed']) + '</p>'
               + '</div>'
               + '<div class="flex items-center gap-1 shrink-0">'
-              + '<a href="' + wUrl + '" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100" title="Search Woolworths">🟢 W</a>'
-              + '<a href="' + cUrl + '" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100" title="Search Coles">🔴 C</a>'
-              + '<button onclick="openPriceModal(' + idx + ')" class="px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-bold text-stone-700 hover:bg-stone-200" title="Log Price">$</button>'
+              + '<a href="' + wUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800" title="Woolworths">🟢W</a>'
+              + '<a href="' + cUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-800" title="Coles">🔴C</a>'
+              + '<a href="' + aUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[10px] font-bold text-sky-800" title="Aldi">🔵A</a>'
+              + '<button onclick="openPriceModal(' + idx + ')" class="px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-bold text-stone-700" title="Log Price">$</button>'
               + '<button onclick="deleteShopItem(' + idx + ')" class="px-1.5 py-1 rounded-lg bg-stone-100 text-[11px] text-stone-500 hover:text-rose-600" title="Remove">🗑️</button>'
               + '</div></div>'
               + priceRow + '</div>';
           }).join('');
 
-      app.innerHTML = '<div class="flex justify-between items-center">'
-        + '<h2 class="font-bold text-base">Woolworths / Coles List</h2>'
+      app.innerHTML = '<div class="flex justify-between items-center gap-1.5">'
+        + '<h2 class="font-bold text-base">Shopping List</h2>'
         + '<div class="flex gap-1.5">'
-        + '<button onclick="refreshPrices()" class="bg-amber-600 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full">🔍 Specials</button>'
+        + '<button onclick="refreshPrices(false)" class="bg-amber-600 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full">🔍 Specials</button>'
+        + '<button onclick="refreshPrices(true)" class="bg-stone-700 text-white text-xs font-semibold px-2 py-1.5 rounded-full" title="Force refresh all items">↻ All</button>'
         + '<button onclick="moveCheckedToFridge()" class="bg-emerald-800 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full">✓ Restock</button></div></div>'
-        + '<div class="bg-white p-3 rounded-2xl border border-stone-200 grid grid-cols-3 gap-2 text-center">'
+        + '<div class="bg-white p-3 rounded-2xl border border-stone-200 grid grid-cols-2 gap-2 text-center">'
         + '<div class="bg-emerald-50/70 rounded-xl p-2 border border-emerald-200">'
         + '<p class="text-[10px] font-bold text-emerald-800">🟢 Woolies</p>'
         + '<p class="text-base font-extrabold text-emerald-950 mt-0.5">' + (pricedCount > 0 ? '$' + wooliesTotal.toFixed(2) : '—') + '</p></div>'
         + '<div class="bg-rose-50/70 rounded-xl p-2 border border-rose-200">'
         + '<p class="text-[10px] font-bold text-rose-800">🔴 Coles</p>'
         + '<p class="text-base font-extrabold text-rose-950 mt-0.5">' + (pricedCount > 0 ? '$' + colesTotal.toFixed(2) : '—') + '</p></div>'
+        + '<div class="bg-sky-50/70 rounded-xl p-2 border border-sky-200">'
+        + '<p class="text-[10px] font-bold text-sky-800">🔵 Aldi</p>'
+        + '<p class="text-base font-extrabold text-sky-950 mt-0.5">' + (pricedCount > 0 ? '$' + aldiTotal.toFixed(2) : '—') + '</p></div>'
         + '<div class="bg-amber-50/80 rounded-xl p-2 border border-amber-300">'
         + '<p class="text-[10px] font-bold text-amber-900">⚡ Best Mix</p>'
         + '<p class="text-base font-extrabold text-amber-950 mt-0.5">' + (pricedCount > 0 ? '$' + bestMixTotal.toFixed(2) : '—') + '</p>' + mixSub + '</div>'
-        + '<p class="col-span-3 text-[11px] text-stone-400">' + summaryNote + '</p></div>'
+        + '<p class="col-span-2 text-[11px] text-stone-400">' + summaryNote + '</p></div>'
         + '<div class="bg-white p-2.5 rounded-2xl border border-stone-200 flex gap-2">'
         + '<input id="newShopItem" placeholder="Add extra item (e.g. apples, al foil, bin bags)..." onkeydown="if(event.key===\'Enter\') addShopItem()" class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-sm" />'
         + '<button onclick="addShopItem()" class="bg-emerald-800 text-white px-4 rounded-xl font-bold text-sm">+</button></div>'
@@ -1149,12 +1263,12 @@
         'Total Quantity Needed': 'Extra / Household',
         'Checked': false
       });
-      setStatus('Adding item...');
+      render();
+      setStatus('Saving item...');
       try {
         const data = await apiPost('saveShoppingList', STATE.shoppingList);
         applyState(data);
         setStatus('Item added ✓');
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
       }
@@ -1162,12 +1276,12 @@
 
     async function deleteShopItem(idx) {
       STATE.shoppingList.splice(idx, 1);
+      render();
       setStatus('Removing item...');
       try {
         const data = await apiPost('saveShoppingList', STATE.shoppingList);
         applyState(data);
         setStatus('Item removed ✓');
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
       }
@@ -1183,6 +1297,9 @@
       document.getElementById('pmPack').value = existing ? (existing['Pack Size'] || '') : '';
       document.getElementById('pmWoolies').value = existing && parsePrice(existing['Woolworths Price']) !== null ? parsePrice(existing['Woolworths Price']).toFixed(2) : '';
       document.getElementById('pmColes').value = existing && parsePrice(existing['Coles Price']) !== null ? parsePrice(existing['Coles Price']).toFixed(2) : '';
+      document.getElementById('pmAldi').value = existing && parsePrice(existing['Aldi Price']) !== null ? parsePrice(existing['Aldi Price']).toFixed(2) : '';
+      document.getElementById('pmOtherStore').value = existing ? (existing['Other Cheaper Store'] || '') : '';
+      document.getElementById('pmOtherPrice').value = existing && parsePrice(existing['Other Cheaper Price']) !== null ? parsePrice(existing['Other Cheaper Price']).toFixed(2) : '';
       document.getElementById('pmNotes').value = existing ? (existing['Special / Notes'] || '') : '';
       document.getElementById('priceModal').classList.remove('hidden');
     }
@@ -1197,6 +1314,9 @@
       const packVal = document.getElementById('pmPack').value.trim();
       const wVal = document.getElementById('pmWoolies').value;
       const cVal = document.getElementById('pmColes').value;
+      const aVal = document.getElementById('pmAldi').value;
+      const oStore = document.getElementById('pmOtherStore').value.trim();
+      const oPrice = document.getElementById('pmOtherPrice').value;
       const notes = document.getElementById('pmNotes').value.trim();
 
       const idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === canonicalizeItemName(name));
@@ -1205,14 +1325,18 @@
         'Woolworths Price': wVal !== '' ? Number(wVal) : '',
         'Coles Price': cVal !== '' ? Number(cVal) : '',
         'Special / Notes': notes,
-        'Last Updated': '',
-        'Pack Size': packVal
+        'Pack Size': packVal,
+        'Aldi Price': aVal !== '' ? Number(aVal) : '',
+        'Other Cheaper Store': oStore,
+        'Other Cheaper Price': oPrice !== '' ? Number(oPrice) : ''
       };
       if (idx >= 0) STATE.priceBook[idx] = entry;
       else STATE.priceBook.unshift(entry);
 
       closePriceModal();
+      render();
       setStatus('Saving price...');
+      startLoading('Saving to Price Book...', 50, false);
       try {
         const data = await apiPost('savePriceBook', STATE.priceBook);
         applyState(data);
@@ -1220,15 +1344,17 @@
         render();
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
     async function toggleShop(idx) {
       STATE.shoppingList[idx]['Checked'] = !STATE.shoppingList[idx]['Checked'];
+      render();
       try {
         const data = await apiPost('saveShoppingList', STATE.shoppingList);
         applyState(data);
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
       }
@@ -1237,6 +1363,8 @@
     async function moveCheckedToFridge() {
       const checked = STATE.shoppingList.filter(i => i['Checked']);
       const remaining = STATE.shoppingList.filter(i => !i['Checked']);
+      if (checked.length === 0) return;
+
       checked.forEach(c => STATE.inventory.unshift({
         'Source / Location': c['Supermarket Aisle'] === 'Spices & Herbs' ? 'Spices & Herbs' : 'Fridge (Use First)',
         'Item': cleanSearchTerm(c['Item']) || c['Item'],
@@ -1244,27 +1372,45 @@
         'Use By / Notes': 'Restocked from shop',
         'Expiry Date': ''
       }));
+      STATE.shoppingList = remaining;
+      render();
       setStatus('Restocking...');
+      startLoading('Moving checked items to Pantry...', 50, false);
       try {
         await apiPost('saveInventory', STATE.inventory);
         const data = await apiPost('saveShoppingList', remaining);
         applyState(data);
-        setStatus('Restocked ✓');
+        setStatus('Restocked ' + checked.length + ' items ✓');
         render();
       } catch (err) {
         setStatus('Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
-    async function refreshPrices() {
-      setStatus('Checking Woolies & Coles specials...');
+    async function refreshPrices(force) {
+      setStatus(force ? 'Force-refreshing all stores...' : 'Checking since Wed catalogue release...');
+      startLoading('Checking prices at Woolworths...', 15, true);
       try {
-        const data = await apiPost('refreshSupermarketPrices', {});
-        applyState(data);
-        setStatus('Specials updated ✓');
-        render();
+        const wRes = await apiPost('refreshRetailerPrices', { retailer: 'woolworths', force: Boolean(force) });
+        if (wRes && wRes.data) { applyState(wRes.data); render(); }
+
+        updateLoading('Checking prices at Coles...', 48);
+        const cRes = await apiPost('refreshRetailerPrices', { retailer: 'coles', force: Boolean(force) });
+        if (cRes && cRes.data) { applyState(cRes.data); render(); }
+
+        updateLoading('Checking prices at Aldi & other retailers...', 78);
+        const aRes = await apiPost('refreshRetailerPrices', { retailer: 'aldi', force: Boolean(force) });
+        if (aRes && aRes.data) { applyState(aRes.data); render(); }
+
+        const checked = Math.max(wRes.checkedCount || 0, cRes.checkedCount || 0, aRes.checkedCount || 0);
+        const skipped = Math.min(wRes.skippedCount || 0, cRes.skippedCount || 0, aRes.skippedCount || 0);
+        setStatus(checked > 0 ? ('Updated ' + checked + ' items (' + skipped + ' cached) ✓') : ('All ' + skipped + ' items already up to date ✓'));
       } catch (err) {
         setStatus('Price Check Error: ' + err.message);
+      } finally {
+        stopLoading();
       }
     }
 
