@@ -1224,8 +1224,8 @@
         + '<p class="text-[10px] text-emerald-200">Live camera</p></button>'
         + '<label class="bg-amber-700 text-white rounded-2xl p-3 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
         + '<p class="font-bold text-xs">🧾 Receipt</p>'
-        + '<p class="text-[10px] text-amber-100">Bulk + expiry</p>'
-        + '<input type="file" accept="image/*" onchange="handleReceiptUpload(event)" class="hidden" /></label>'
+        + '<p class="text-[10px] text-amber-100">Photo or PDF</p>'
+        + '<input type="file" accept="image/*,application/pdf,.pdf" onchange="handleReceiptUpload(event)" class="hidden" /></label>'
         + '<label class="bg-stone-800 text-white rounded-2xl p-3 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
         + '<p class="font-bold text-xs">📷 Photo</p>'
         + '<p class="text-[10px] text-stone-300">Fridge/garden</p>'
@@ -1392,14 +1392,23 @@
       const file = e.target.files[0];
       if (!file) return;
       e.target.value = '';
-      setStatus('Reading receipt with Gemini...');
-      startLoading('Extracting groceries & expiry estimates...', 35, true);
+
+      if (file.size > 15 * 1024 * 1024) {
+        setStatus('Receipt file is too large (max 15 MB).');
+        return;
+      }
+
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+      const mimeType = isPdf ? 'application/pdf' : (file.type || 'image/jpeg');
+
+      setStatus(isPdf ? 'Reading PDF e-receipt with Gemini...' : 'Reading receipt with Gemini...');
+      startLoading(isPdf ? 'Parsing PDF e-receipt & expiry estimates...' : 'Extracting groceries & expiry estimates...', 35, true);
 
       const reader = new FileReader();
       reader.onload = async function() {
         try {
           const base64 = reader.result.split(',')[1];
-          const res = await apiPost('scanReceiptPhoto', { base64: base64, mimeType: file.type });
+          const res = await apiPost('scanReceiptPhoto', { base64: base64, mimeType: mimeType });
           const rawStore = String((res && res.store) || '').trim();
           let mappedStore = 'Other';
           if (/wool/i.test(rawStore)) mappedStore = 'Woolworths';
