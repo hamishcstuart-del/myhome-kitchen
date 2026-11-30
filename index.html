@@ -169,6 +169,7 @@
     let CURRENT_TAB = 'cookbook';
     let SEARCH = '';
     let ZERO_WASTE_ONLY = false;
+    let COOKBOOK_CAT = 'All';
     let PANTRY_FILTER = 'All';
     let ACTIVE_RECIPE = null;
     let ACTIVE_SERVINGS = 4;
@@ -298,6 +299,9 @@
     }
     function isDinnerRecipe(r) {
       return !isBaseRecipe(r) && !isSnackOrBakingRecipe(r);
+    }
+    function isPizzaRecipe(r) {
+      return (r['Category'] || '').toLowerCase().includes('pizza');
     }
 
     function daysUntilExpiry(dateStr) {
@@ -528,34 +532,57 @@
           (r['Key Ingredients'] || '').toLowerCase().includes(q) ||
           (r['Category'] || '').toLowerCase().includes(q);
         const matchZW = !ZERO_WASTE_ONLY || matchesPriority(r);
-        return matchQ && matchZW;
+        let matchCat = true;
+        if (COOKBOOK_CAT === 'Pizza') matchCat = isPizzaRecipe(r);
+        else if (COOKBOOK_CAT === 'Dinners') matchCat = isDinnerRecipe(r) && !isPizzaRecipe(r);
+        else if (COOKBOOK_CAT === 'Bases') matchCat = isBaseRecipe(r);
+        else if (COOKBOOK_CAT === 'Snacks') matchCat = isSnackOrBakingRecipe(r);
+        return matchQ && matchZW && matchCat;
       });
 
-      const cardsHtml = filtered.map(r => {
-        const zwBadge = matchesPriority(r)
-          ? '<span class="text-[10px] bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full">🌱 Uses Stock</span>'
-          : '';
-        const idx = STATE.recipes.indexOf(r);
-        return '<div onclick="openRecipeByIdx(' + idx + ')" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
-          + '<div class="flex justify-between items-start gap-2">'
-          + '<span class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">' + esc(r['Category']) + '</span>'
-          + zwBadge
-          + '</div>'
-          + '<h3 class="font-bold text-base text-stone-900 mt-0.5">' + esc(r['Recipe Name']) + '</h3>'
-          + '<p class="text-xs text-stone-500 mt-1 line-clamp-1">' + esc(r['Key Ingredients']) + '</p>'
-          + '<div class="flex gap-3 text-[11px] text-stone-600 mt-2.5 font-medium">'
-          + '<span>⏱ ' + esc(r['Prep/Cook Time']) + '</span>'
-          + '<span>🍽 ' + esc(r['Base Servings']) + ' serves</span>'
-          + '<span>' + esc(r['Dietary Tags']) + '</span>'
-          + '</div></div>';
+      const cats = [
+        { id: 'All', label: 'All' },
+        { id: 'Pizza', label: '🍕 Pizza' },
+        { id: 'Dinners', label: '🍽️ Dinners' },
+        { id: 'Bases', label: '🍲 Bases' },
+        { id: 'Snacks', label: '🍪 Snacks' }
+      ];
+
+      const catPills = cats.map(c => {
+        const cls = COOKBOOK_CAT === c.id
+          ? 'bg-emerald-800 text-white border-emerald-800'
+          : 'bg-white text-stone-600 border-stone-300';
+        return '<button onclick="COOKBOOK_CAT=\'' + c.id + '\'; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border shrink-0 ' + cls + '">' + c.label + '</button>';
       }).join('');
 
+      const cardsHtml = filtered.length === 0
+        ? '<p class="text-xs text-stone-500 bg-white p-4 rounded-xl border border-dashed border-stone-300 text-center">No matching recipes found.</p>'
+        : filtered.map(r => {
+            const zwBadge = matchesPriority(r)
+              ? '<span class="text-[10px] bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full">🌱 Uses Stock</span>'
+              : '';
+            const idx = STATE.recipes.indexOf(r);
+            return '<div onclick="openRecipeByIdx(' + idx + ')" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
+              + '<div class="flex justify-between items-start gap-2">'
+              + '<span class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">' + esc(r['Category']) + '</span>'
+              + zwBadge
+              + '</div>'
+              + '<h3 class="font-bold text-base text-stone-900 mt-0.5">' + esc(r['Recipe Name']) + '</h3>'
+              + '<p class="text-xs text-stone-500 mt-1 line-clamp-1">' + esc(r['Key Ingredients']) + '</p>'
+              + '<div class="flex gap-3 text-[11px] text-stone-600 mt-2.5 font-medium">'
+              + '<span>⏱ ' + esc(r['Prep/Cook Time']) + '</span>'
+              + '<span>🍽 ' + esc(r['Base Servings']) + ' serves</span>'
+              + '<span>' + esc(r['Dietary Tags']) + '</span>'
+              + '</div></div>';
+          }).join('');
+
       const zwBtnCls = ZERO_WASTE_ONLY
-        ? 'bg-emerald-800 text-white border-emerald-800'
+        ? 'bg-amber-600 text-white border-amber-600'
         : 'bg-white text-stone-700 border-stone-300';
 
       app.innerHTML = '<div class="space-y-2">'
         + '<input type="search" value="' + esc(SEARCH) + '" oninput="SEARCH=this.value; render()" placeholder="Search recipes or ingredients..." class="w-full bg-white border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm shadow-2xs focus:outline-none focus:border-emerald-700" />'
+        + '<div class="flex gap-1.5 overflow-x-auto pb-0.5">' + catPills + '</div>'
         + '<div class="flex gap-2">'
         + '<button onclick="ZERO_WASTE_ONLY=!ZERO_WASTE_ONLY; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border ' + zwBtnCls + '">🌱 Use Fridge &amp; Garden First</button>'
         + '</div></div>'
