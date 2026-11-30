@@ -145,6 +145,101 @@
     </div>
   </div>
 
+  <!-- Add / Import Recipe Modal -->
+  <div id="addRecipeModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs overflow-y-auto p-4">
+    <div class="bg-white w-full max-w-lg mx-auto my-6 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base text-stone-900">➕ Add Recipe</h3>
+        <button onclick="closeAddRecipeModal()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 bg-stone-100 p-1 rounded-xl text-xs font-semibold">
+        <button id="arTab-url" onclick="setAddRecipeTab('url')" class="py-1.5 rounded-lg bg-white text-emerald-900 shadow-2xs">🌐 Website</button>
+        <button id="arTab-photo" onclick="setAddRecipeTab('photo')" class="py-1.5 rounded-lg text-stone-600">📷 Photo</button>
+        <button id="arTab-manual" onclick="setAddRecipeTab('manual')" class="py-1.5 rounded-lg text-stone-600">✍️ Manual</button>
+      </div>
+
+      <!-- Tab 1: Website URL -->
+      <div id="arPanel-url" class="space-y-2.5">
+        <p class="text-xs text-stone-500">Paste any free recipe URL. Gemini will extract it, convert to Australian metric (g/mL/°C), and load it into the review form.</p>
+        <input id="arUrlInput" type="url" placeholder="https://www.recipetineats.com/..." class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50" />
+        <button onclick="runUrlImport()" class="w-full bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm">Extract Recipe from URL</button>
+      </div>
+
+      <!-- Tab 2: Cookbook Photo -->
+      <div id="arPanel-photo" class="hidden space-y-2.5">
+        <p class="text-xs text-stone-500">Snap or upload a photo of a cookbook page. Gemini will read it, convert to metric, and load it into the review form.</p>
+        <label class="block w-full text-center bg-emerald-800 text-white font-bold py-3 rounded-xl text-sm cursor-pointer">
+          📷 Choose or Take Cookbook Photo
+          <input id="arPhotoInput" type="file" accept="image/*" capture="environment" onchange="runPhotoImport(event)" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Tab 3: Manual / Review Form -->
+      <div id="arPanel-manual" class="hidden space-y-2.5 text-xs">
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Recipe Name *</label>
+          <input id="arName" type="text" placeholder="e.g. Weeknight Beef Stir-Fry" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold text-stone-500 mb-1">Category</label>
+            <select id="arCategory" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-xs bg-white">
+              <option>Quick Weeknight Dinners</option>
+              <option>Plant-Based &amp; Vegetarian Favourites</option>
+              <option>Weekend Roasts, Ragus &amp; Slow Feasts</option>
+              <option>Batch Cooking &amp; Slow Cooker</option>
+              <option>Pizza</option>
+              <option>Sides, Snacks &amp; Baking</option>
+              <option>Desserts &amp; Baking</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label class="block font-semibold text-stone-500 mb-1">Time</label>
+              <input id="arTime" type="text" placeholder="30 mins" class="w-full border border-stone-300 rounded-xl px-2 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold text-stone-500 mb-1">Serves</label>
+              <input id="arServings" type="number" min="1" value="4" class="w-full border border-stone-300 rounded-xl px-2 py-2 text-xs" />
+            </div>
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Key Ingredients (comma-separated)</label>
+          <input id="arKeyIng" type="text" placeholder="beef mince, garlic, broccoli, soy sauce" class="w-full border border-stone-300 rounded-xl px-3 py-1.5 text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Full Ingredients &amp; Quantities (semicolon-separated, metric) *</label>
+          <textarea id="arFullIng" rows="3" placeholder="500 g beef mince; 2 cloves garlic; 1 head broccoli; 40 mL soy sauce" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs"></textarea>
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Method *</label>
+          <textarea id="arMethod" rows="4" placeholder="1. Heat oil in a wok... 2. Brown beef..." class="w-full border border-stone-300 rounded-xl px-3 py-2 text-xs"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold text-stone-500 mb-1">Tools &amp; Equipment</label>
+            <input id="arTools" type="text" placeholder="Wok, chopping board" class="w-full border border-stone-300 rounded-xl px-2.5 py-1.5 text-xs" />
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-500 mb-1">Dietary Tags</label>
+            <input id="arTags" type="text" placeholder="Dairy-Free, Quick" class="w-full border border-stone-300 rounded-xl px-2.5 py-1.5 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Veg Boost / Side Ideas</label>
+          <input id="arVeg" type="text" placeholder="Serve with steamed rice and greens" class="w-full border border-stone-300 rounded-xl px-3 py-1.5 text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-500 mb-1">Storage (Fridge / Freezer)</label>
+          <input id="arStorage" type="text" placeholder="Fridge 3 days; freezes well" class="w-full border border-stone-300 rounded-xl px-3 py-1.5 text-xs" />
+        </div>
+        <button onclick="submitNewRecipe()" class="w-full bg-emerald-900 text-white font-bold py-2.5 rounded-xl text-sm">Save Recipe to Cookbook</button>
+      </div>
+    </div>
+  </div>
+  
   <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 safe-bottom">
     <div class="max-w-lg mx-auto grid grid-cols-4 text-xs font-medium">
       <button onclick="setTab('cookbook')" id="tab-cookbook" class="py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold">
@@ -585,6 +680,7 @@
         + '<div class="flex gap-1.5 overflow-x-auto pb-0.5">' + catPills + '</div>'
         + '<div class="flex gap-2">'
         + '<button onclick="ZERO_WASTE_ONLY=!ZERO_WASTE_ONLY; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border ' + zwBtnCls + '">🌱 Use Fridge &amp; Garden First</button>'
+        + '<button onclick="openAddRecipeModal()" class="ml-auto text-xs px-3 py-1.5 rounded-full font-semibold bg-emerald-900 text-white">➕ Add Recipe</button>'
         + '</div></div>'
         + '<div class="space-y-2.5">' + cardsHtml + '</div>';
     }
@@ -634,6 +730,123 @@
 
     function closeRecipe() {
       document.getElementById('recipeModal').classList.add('hidden');
+    }
+
+    function openAddRecipeModal() {
+      ['arUrlInput', 'arName', 'arTime', 'arKeyIng', 'arFullIng', 'arMethod', 'arTools', 'arTags', 'arVeg', 'arStorage'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      document.getElementById('arServings').value = 4;
+      document.getElementById('arCategory').value = 'Quick Weeknight Dinners';
+      setAddRecipeTab('url');
+      document.getElementById('addRecipeModal').classList.remove('hidden');
+    }
+
+    function closeAddRecipeModal() {
+      document.getElementById('addRecipeModal').classList.add('hidden');
+    }
+
+    function setAddRecipeTab(tab) {
+      ['url', 'photo', 'manual'].forEach(t => {
+        document.getElementById('arPanel-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('arTab-' + t).className = t === tab
+          ? 'py-1.5 rounded-lg bg-white text-emerald-900 shadow-2xs'
+          : 'py-1.5 rounded-lg text-stone-600';
+      });
+    }
+
+    function fillRecipeForm(r) {
+      if (!r) return;
+      document.getElementById('arName').value = r['Recipe Name'] || '';
+      const catSel = document.getElementById('arCategory');
+      const matchOpt = Array.from(catSel.options).find(o => o.value === r['Category']);
+      if (matchOpt) catSel.value = matchOpt.value;
+      document.getElementById('arTime').value = r['Prep/Cook Time'] || '';
+      document.getElementById('arServings').value = Number(r['Base Servings']) || 4;
+      document.getElementById('arKeyIng').value = r['Key Ingredients'] || '';
+      document.getElementById('arFullIng').value = r['Full Ingredients & Quantities'] || '';
+      document.getElementById('arMethod').value = r['Method'] || '';
+      document.getElementById('arTools').value = r['Tools & Equipment'] || '';
+      document.getElementById('arTags').value = r['Dietary Tags'] || '';
+      document.getElementById('arVeg').value = r['Veg Boost / Side Ideas'] || '';
+      document.getElementById('arStorage').value = r['Storage (Fridge / Freezer)'] || '';
+      setAddRecipeTab('manual');
+    }
+
+    async function runUrlImport() {
+      const url = document.getElementById('arUrlInput').value.trim();
+      if (!url) return;
+      setStatus('Extracting recipe from URL...');
+      startLoading('Reading website & converting to metric...', 40, true);
+      try {
+        const recipe = await apiPost('importRecipeFromUrl', { url: url });
+        fillRecipeForm(recipe);
+        setStatus('Recipe extracted — review & save ✓');
+      } catch (err) {
+        setStatus('Import Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
+    }
+
+    function runPhotoImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Reading cookbook photo...');
+      startLoading('Scanning cookbook page with Gemini AI...', 40, true);
+      const reader = new FileReader();
+      reader.onload = async function() {
+        try {
+          const base64 = reader.result.split(',')[1];
+          const recipe = await apiPost('importRecipeFromPhoto', { base64: base64, mimeType: file.type });
+          fillRecipeForm(recipe);
+          setStatus('Cookbook photo read — review & save ✓');
+        } catch (err) {
+          setStatus('Photo Import Error: ' + err.message);
+        } finally {
+          stopLoading();
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function submitNewRecipe() {
+      const name = document.getElementById('arName').value.trim();
+      const fullIng = document.getElementById('arFullIng').value.trim();
+      const method = document.getElementById('arMethod').value.trim();
+      if (!name || !fullIng || !method) {
+        setStatus('Please fill in Recipe Name, Ingredients, and Method.');
+        return;
+      }
+
+      const payload = {
+        'Recipe Name': name,
+        'Category': document.getElementById('arCategory').value,
+        'Prep/Cook Time': document.getElementById('arTime').value.trim(),
+        'Base Servings': Number(document.getElementById('arServings').value) || 4,
+        'Key Ingredients': document.getElementById('arKeyIng').value.trim(),
+        'Full Ingredients & Quantities': fullIng,
+        'Method': method,
+        'Tools & Equipment': document.getElementById('arTools').value.trim(),
+        'Dietary Tags': document.getElementById('arTags').value.trim(),
+        'Veg Boost / Side Ideas': document.getElementById('arVeg').value.trim(),
+        'Storage (Fridge / Freezer)': document.getElementById('arStorage').value.trim()
+      };
+
+      closeAddRecipeModal();
+      setStatus('Saving recipe to Cookbook...');
+      startLoading('Saving recipe to Google Sheet...', 55, false);
+      try {
+        const data = await apiPost('addRecipe', payload);
+        applyState(data);
+        setStatus('Added "' + name + '" ✓');
+        render();
+      } catch (err) {
+        setStatus('Save Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
     }
 
     function buildOptions(list, selectedName, placeholder) {
