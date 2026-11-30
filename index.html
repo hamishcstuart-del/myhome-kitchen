@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyHome Kitchen</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 16px); }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 pb-24">
+
+  <header class="sticky top-0 z-20 bg-emerald-900 text-white px-4 pt-4 pb-3 shadow">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">MyHome Kitchen</h1>
+        <p id="syncStatus" class="text-xs text-emerald-200">Connecting to Google Sheet...</p>
+      </div>
+      <button onclick="loadAll()" class="bg-emerald-800 active:bg-emerald-700 text-xs px-3 py-1.5 rounded-full font-medium">↻ Sync</button>
+    </div>
+  </header>
+
+  <script>
+    window.onerror = function(msg, src, line) {
+      var el = document.getElementById('syncStatus');
+      if (el) el.textContent = 'App Error (L' + line + '): ' + msg;
+    };
+  </script>
+
+  <main id="app" class="p-4 max-w-lg mx-auto space-y-4"></main>
+
+  <!-- Recipe Detail Modal -->
+  <div id="recipeModal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs overflow-y-auto">
+    <div class="bg-white min-h-screen sm:min-h-0 sm:my-8 sm:max-w-lg sm:mx-auto sm:rounded-2xl p-5 space-y-4">
+      <div class="flex justify-between items-start gap-3">
+        <div>
+          <span id="mCat" class="text-xs font-semibold uppercase tracking-wider text-emerald-700"></span>
+          <h2 id="mTitle" class="text-xl font-bold text-stone-900 mt-0.5"></h2>
+        </div>
+        <button onclick="closeRecipe()" class="bg-stone-100 rounded-full w-8 h-8 flex items-center justify-center font-bold text-stone-600">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
+        <span class="text-sm font-semibold text-emerald-950">Scale Portions</span>
+        <div class="flex items-center gap-3">
+          <button onclick="stepServings(-1)" class="w-8 h-8 rounded-full bg-white border border-emerald-300 font-bold text-emerald-900">−</button>
+          <span id="mServings" class="font-bold text-base w-16 text-center"></span>
+          <button onclick="stepServings(1)" class="w-8 h-8 rounded-full bg-white border border-emerald-300 font-bold text-emerald-900">+</button>
+        </div>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950">
+        <p class="font-bold mb-1">🧰 Tools &amp; Equipment</p>
+        <p id="mTools"></p>
+      </div>
+
+      <div>
+        <h3 class="font-bold text-sm uppercase tracking-wider text-stone-500 mb-2">Ingredients (Tap to Check)</h3>
+        <div id="mIngredients" class="space-y-1.5 text-sm"></div>
+      </div>
+
+      <div>
+        <h3 class="font-bold text-sm uppercase tracking-wider text-stone-500 mb-2">Method</h3>
+        <div id="mMethod" class="space-y-2.5 text-sm leading-relaxed text-stone-700"></div>
+      </div>
+
+      <div class="bg-stone-100 rounded-xl p-3 text-xs text-stone-700 space-y-1">
+        <p><strong>🌱 Veg Boost &amp; Sides:</strong> <span id="mVeg"></span></p>
+        <p><strong>❄️ Storage:</strong> <span id="mStorage"></span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Price Book Modal -->
+  <div id="priceModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4 shadow-xl">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base text-stone-900">Log Store Prices</h3>
+        <button onclick="closePriceModal()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div class="col-span-2">
+          <label class="block text-xs font-semibold text-stone-500 mb-1">Price Book Item</label>
+          <input id="pmItem" type="text" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-500 mb-1">Pack Size</label>
+          <input id="pmPack" type="text" placeholder="e.g. 500g" class="w-full border border-stone-300 rounded-xl px-2.5 py-2 text-sm" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-emerald-700 mb-1">🟢 Woolworths ($)</label>
+          <input id="pmWoolies" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-rose-700 mb-1">🔴 Coles ($)</label>
+          <input id="pmColes" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-stone-500 mb-1">Special / Notes (optional)</label>
+        <input id="pmNotes" type="text" placeholder="e.g. Coles 1/2 price this week" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+      </div>
+      <button onclick="savePriceEntry()" class="w-full bg-emerald-900 text-white font-bold py-2.5 rounded-xl text-sm">Save to Price Book</button>
+    </div>
+  </div>
+
+  <!-- Live Barcode Scanner Modal -->
+  <div id="barcodeModal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-xl">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base text-stone-900">🏁 Scan Product Barcode</h3>
+        <button onclick="closeBarcodeScanner()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
+      </div>
+      <div id="barcodeReader" class="w-full rounded-xl overflow-hidden bg-stone-900 min-h-[220px]"></div>
+      <p id="barcodeStatus" class="text-xs text-stone-500 text-center">Point camera at a Woolies/Coles barcode...</p>
+      <div class="flex gap-2 pt-1 border-t border-stone-100">
+        <input id="manualBarcode" type="text" inputmode="numeric" placeholder="Or type barcode number..." class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-xs" />
+        <button onclick="handleBarcodeFound(document.getElementById('manualBarcode').value)" class="bg-emerald-800 text-white px-3 py-2 rounded-xl text-xs font-bold">Lookup</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 safe-bottom">
+    <div class="max-w-lg mx-auto grid grid-cols-4 text-xs font-medium">
+      <button onclick="setTab('cookbook')" id="tab-cookbook" class="py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold">
+        <span class="text-lg">📖</span><span>Cookbook</span>
+      </button>
+      <button onclick="setTab('plan')" id="tab-plan" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+        <span class="text-lg">📅</span><span>Plan</span>
+      </button>
+      <button onclick="setTab('inventory')" id="tab-inventory" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+        <span class="text-lg">🌿</span><span>Pantry</span>
+      </button>
+      <button onclick="setTab('shop')" id="tab-shop" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+        <span class="text-lg">🛒</span><span>Shop</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzVuXDgVXdOjiQJ8BHcHcfdo8GVAwVv9agwr_At-LVbaTHLBePt-MBoj_yAiq8RhurgJA/exec';
+
+    let STATE = { recipes: [], weeklyPlan: [], inventory: [], shoppingList: [], priceBook: [] };
+    let CURRENT_TAB = 'cookbook';
+    let SEARCH = '';
+    let ZERO_WASTE_ONLY = false;
+    let PANTRY_FILTER = 'All';
+    let ACTIVE_RECIPE = null;
+    let ACTIVE_SERVINGS = 4;
+    let QR_SCANNER = null;
+
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+    const SPICE_KEYWORDS = [
+      'cumin', 'paprika', 'turmeric', 'garam masala', 'curry powder', 'cinnamon', 'nutmeg',
+      'coriander seed', 'ground coriander', 'fennel seed', 'chilli powder', 'chilli flake',
+      'dried oregano', 'dried thyme', 'dried rosemary', 'fenugreek', 'sumac', 'peppercorn',
+      'bay leaf', 'cardamom', 'clove', 'star anise', 'cayenne', 'allspice', 'mixed spice',
+      'five spice', 'zaatar', 'garlic powder', 'onion powder', 'ginger powder', 'mustard seed',
+      'sesame seed', 'oregano', 'thyme', 'sage', 'rosemary', 'kashmiri'
+    ];
+
+    const LIQUID_KEYWORDS = [
+      'milk', 'cream', 'stock', 'water', 'oil', 'vinegar', 'sauce', 'wine', 'juice',
+      'honey', 'syrup', 'yoghurt', 'buttermilk', 'passata', 'essence', 'extract', 'paste', 'tahini'
+    ];
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setStatus(msg) {
+      document.getElementById('syncStatus').textContent = msg;
+    }
+
+    // Unified API helper: uses fetch() on GitHub Pages, falls back to google.script.run if opened inside Apps Script
+    async function apiPost(action, payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      const data = await res.json();
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    }
+
+    function applyState(raw) {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      STATE = {
+        recipes: parsed.recipes || [],
+        weeklyPlan: parsed.weeklyPlan || [],
+        inventory: parsed.inventory || [],
+        shoppingList: parsed.shoppingList || [],
+        priceBook: parsed.priceBook || []
+      };
+      ensureDinnerDays();
+    }
+
+    async function loadAll() {
+      setStatus('Syncing with Google Sheet...');
+      try {
+        const res = await fetch(API_URL + '?api=data');
+        const data = await res.json();
+        if (data && data.error) throw new Error(data.error);
+        applyState(data);
+        setStatus('Synced • ' + STATE.recipes.length + ' recipes');
+        render();
+      } catch (err) {
+        setStatus('Sync Error: ' + err.message);
+      }
+    }
+
+    function ensureDinnerDays() {
+      const existingDinners = STATE.weeklyPlan.filter(r => !r['Meal Type'] || r['Meal Type'] === 'Dinner');
+      const others = STATE.weeklyPlan.filter(r => r['Meal Type'] === 'Base' || r['Meal Type'] === 'Snack/Baking');
+      const dinners = DAYS.map(day => {
+        const found = existingDinners.find(r => r['Day'] === day);
+        return found
+          ? Object.assign({}, found, { 'Meal Type': 'Dinner' })
+          : { 'Day': day, 'Meal Type': 'Dinner', 'Selected Recipe': '', 'Servings Needed': 4, 'Notes': '' };
+      });
+      STATE.weeklyPlan = dinners.concat(others);
+    }
+
+    function isBaseRecipe(r) {
+      const c = (r['Category'] || '').toLowerCase();
+      return c.includes('base') || c.includes('sauce') || c.includes('stock') || c.includes('condiment');
+    }
+    function isSnackOrBakingRecipe(r) {
+      const c = (r['Category'] || '').toLowerCase();
+      return c.includes('dessert') || c.includes('baking') || c.includes('snack') || c.includes('sweet');
+    }
+    function isDinnerRecipe(r) {
+      return !isBaseRecipe(r) && !isSnackOrBakingRecipe(r);
+    }
+
+    function daysUntilExpiry(dateStr) {
+      if (!dateStr) return null;
+      const parts = String(dateStr).split('-');
+      if (parts.length !== 3) return null;
+      const exp = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.round((exp - today) / 86400000);
+    }
+
+    function expiryBadgeHtml(dateStr) {
+      const d = daysUntilExpiry(dateStr);
+      if (d === null) return '';
+      if (d < 0) return '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white">Expired ' + Math.abs(d) + 'd ago</span>';
+      if (d === 0) return '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white">Expires today</span>';
+      if (d <= 3) return '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">Expires in ' + d + 'd</span>';
+      if (d <= 7) return '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">Expires in ' + d + 'd</span>';
+      return '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">Exp ' + esc(dateStr) + '</span>';
+    }
+
+    function setTab(tab) {
+      CURRENT_TAB = tab;
+      ['cookbook', 'plan', 'inventory', 'shop'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        el.className = t === tab
+          ? 'py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold'
+          : 'py-2.5 flex flex-col items-center gap-0.5 text-stone-500';
+      });
+      render();
+    }
+
+    function getPriorityProduce() {
+      return STATE.inventory
+        .filter(i => {
+          if (i['Status'] === 'Low / Out') return false;
+          const d = daysUntilExpiry(i['Expiry Date']);
+          return i['Status'] === 'Use This Week' || (d !== null && d <= 7);
+        })
+        .map(i => canonicalizeItemName(i['Item']));
+    }
+
+    function matchesPriority(recipe) {
+      const terms = getPriorityProduce();
+      const hay = ((recipe['Key Ingredients'] || '') + ' ' + (recipe['Full Ingredients & Quantities'] || '')).toLowerCase();
+      return terms.some(t => t.length > 2 && hay.includes(t));
+    }
+
+    function isSpiceName(name) {
+      const low = String(name || '').toLowerCase();
+      if (!low) return false;
+      const inPantrySpices = STATE.inventory.some(i =>
+        i['Source / Location'] === 'Spices & Herbs' && canonicalizeItemName(i['Item']) === low
+      );
+      if (inPantrySpices) return true;
+      return SPICE_KEYWORDS.some(k => low.includes(k));
+    }
+
+    function isLiquidName(name) {
+      const low = String(name || '').toLowerCase();
+      return LIQUID_KEYWORDS.some(k => low.includes(k));
+    }
+
+    function shouldSkipStaple(rawLine) {
+      const low = String(rawLine || '').toLowerCase().replace(/\([^)]*\)/g, '').trim();
+      if (!low) return true;
+      const stripped = low
+        .replace(/^\s*[\d.,\/¼½¾]+\s*(g|kg|ml|l|tbsp|tsp|cup|cups|pinch|pinches|dash|dashes)?\s+/i, '')
+        .replace(/,.*$/, '')
+        .replace(/\b(to taste|to serve|for serving|for garnish|optional|freshly cracked|cracked|sea|kosher|table|fine|flaky|black|white|cold|warm|hot|boiling|tap|iced)\b/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const skipList = ['salt', 'pepper', 'salt and pepper', 'salt & pepper', 'water', 'ice', 'ice cubes'];
+      return skipList.indexOf(stripped) !== -1;
+    }
+
+    function canonicalizeItemName(raw) {
+      let s = String(raw || '')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/,.*$/, '')
+        .toLowerCase()
+        .trim();
+
+      s = s
+        .replace(/\bthickened\s*\/\s*double cream\b/g, 'thickened cream')
+        .replace(/\bpak choy\s*\/\s*bok choy\b/g, 'bok choy')
+        .replace(/-/g, ' ');
+
+      const isCannedTomato = /\b(tin|tins|can|cans|canned|tinned)\b/.test(s) && /tomato/.test(s);
+
+      s = s
+        .replace(/\b(to taste|to serve|for serving|for garnish|for frying|for greasing|at room temperature|room temperature|optional|plus extra)\b/g, '')
+        .replace(/\b(finely|roughly|coarsely|thinly|thickly|freshly|lightly)\s+(chopped|diced|sliced|grated|minced|crushed|cracked|beaten|whisked|shredded|julienned)\b/g, '')
+        .replace(/\b(juiced|zested|minced|grated|trimmed|halved|quartered|deseeded|seeded|cored|drained|rinsed|softened|melted|beaten|whisked|shredded|julienned|cubed|torn|bruised|smashed|bashed|separated|oiled|salted|hulled|pitted|crumbled)\b/g, '');
+
+      if (!isCannedTomato) {
+        s = s.replace(/\b(chopped|diced|sliced|crushed|peeled)\b/g, '');
+      }
+
+      s = s
+        .replace(/\b(small|medium|large|ripe|fresh)\b/g, '')
+        .replace(/\bwhole\b(?!\s+(peeled|milk|tomato))/g, '')
+        .replace(/\b(whole milk|full fat milk|full cream milk)\b/g, 'full cream milk')
+        .replace(/\b(lite milk|reduced fat milk|low fat milk|light milk)\b/g, 'light milk')
+        .replace(/\b(fat free milk|skimmed milk|skim milk)\b/g, 'skim milk')
+        .replace(/\b(double cream|heavy cream|thickened cream)\b/g, 'thickened cream')
+        .replace(/\b(single cream|pure cream|pouring cream)\b/g, 'pouring cream')
+        .replace(/\b(chiles|chillies|chillis|chilis|chili|chile)\b/g, 'chilli')
+        .replace(/\bgreen finger chilli\b/g, 'green chilli')
+        .replace(/\byogurts?\b/g, 'yoghurt')
+        .replace(/\byoghurts\b/g, 'yoghurt')
+        .replace(/\bcilantro\b/g, 'coriander')
+        .replace(/\bcoriander leaves?\b/g, 'coriander')
+        .replace(/\bflat leaf parsley\b/g, 'parsley')
+        .replace(/\b(bell peppers?|capsicums)\b/g, 'capsicum')
+        .replace(/\b(courgettes?|zucchinis)\b/g, 'zucchini')
+        .replace(/\b(aubergines?|eggplants)\b/g, 'eggplant')
+        .replace(/\b(scallions?|green onions?|spring onions)\b/g, 'spring onion')
+        .replace(/\bbroth\b/g, 'stock')
+        .replace(/\bground (beef|pork|chicken|lamb|turkey)\b/g, '$1 mince')
+        .replace(/\b(bicarbonate of soda|baking soda)\b/g, 'bicarb soda')
+        .replace(/\bcornstarch\b/g, 'cornflour')
+        .replace(/\ball purpose flour\b/g, 'plain flour')
+        .replace(/\bself rising flour\b/g, 'self raising flour')
+        .replace(/\b(pure icing sugar|powdered sugar|confectioners sugar)\b/g, 'icing sugar')
+        .replace(/\bgranulated sugar\b/g, 'white sugar')
+        .replace(/\brice vinegar\b/g, 'rice wine vinegar')
+        .replace(/\bevoo\b/g, 'extra virgin olive oil')
+        .replace(/\bpak choy\b/g, 'bok choy')
+        .replace(/\b(canned|tinned|cans|can|tins)\b/g, 'tin')
+        .replace(/\btomatoes\b/g, 'tomato')
+        .replace(/\bpotatoes\b/g, 'potato')
+        .replace(/\bonions\b/g, 'onion')
+        .replace(/\bcarrots\b/g, 'carrot')
+        .replace(/\blemons\b/g, 'lemon')
+        .replace(/\blimes\b/g, 'lime')
+        .replace(/\beggs\b/g, 'egg')
+        .replace(/\bcloves\b/g, 'clove')
+        .replace(/\bleaves\b/g, 'leaf')
+        .replace(/\band\s*$/g, '')
+        .replace(/^\s*of\s+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      return s;
+    }
+
+    function cleanSearchTerm(rawItem) {
+      const noQty = String(rawItem || '')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/^\s*(?:\d+(?:\.\d+)?\s*x\s*)?[\d.,\/¼½¾]+\s*(g|kg|ml|l|tbsp|tsp|cup|cups|clove|cloves|can|cans|tin|tins|bunch|bunches|pack|packs|pkt|slice|slices|jar|jars|x)?\s+/i, '')
+        .trim();
+      return canonicalizeItemName(noQty);
+    }
+
+    function parseQtyUnit(str) {
+      const s = String(str || '').trim();
+      const multi = s.match(/^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l)\b\s*(.*)$/i);
+      if (multi) {
+        let qty = parseFloat(multi[1]) * parseFloat(multi[2]);
+        let unit = multi[3].toLowerCase();
+        if (unit === 'kg') { qty = qty * 1000; unit = 'g'; }
+        else if (unit === 'l') { qty = qty * 1000; unit = 'ml'; }
+        return { qty: qty, unit: unit, name: canonicalizeItemName(multi[4]) };
+      }
+
+      const m = s.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tbsp|tsp|cup|cups|clove|cloves|can|cans|tin|tins|bunch|bunches|pack|packs|pkt|slice|slices|jar|jars|x)?\b\s*(.*)$/i);
+      if (!m) return { qty: null, unit: '', name: canonicalizeItemName(s) };
+      let qty = parseFloat(m[1]);
+      let unit = (m[2] || '').toLowerCase();
+      const name = canonicalizeItemName(m[3]);
+
+      if (unit === 'kg') { qty = qty * 1000; unit = 'g'; }
+      else if (unit === 'l') { qty = qty * 1000; unit = 'ml'; }
+      else if (unit === 'cup' || unit === 'cups') {
+        if (isLiquidName(name)) { qty = qty * 250; unit = 'ml'; }
+        else { qty = qty * 150; unit = 'g'; }
+      } else if (unit === 'tbsp') {
+        if (isLiquidName(name)) { qty = qty * 20; unit = 'ml'; }
+        else { qty = qty * 15; unit = 'g'; }
+      } else if (unit === 'tsp') {
+        if (isLiquidName(name)) { qty = qty * 5; unit = 'ml'; }
+        else { qty = qty * 5; unit = 'g'; }
+      } else if (unit === 'x') { unit = ''; }
+      else if (unit.endsWith('es') && unit !== 'slices') { unit = unit.slice(0, -2); }
+      else if (unit.endsWith('s')) { unit = unit.slice(0, -1); }
+
+      return { qty: qty, unit: unit, name: name };
+    }
+
+    function calcPacksNeeded(rawItem, packSizeStr) {
+      if (!packSizeStr) return 1;
+      const needed = parseQtyUnit(rawItem);
+      const pack = parseQtyUnit(packSizeStr);
+      if (needed.qty === null || pack.qty === null || pack.qty <= 0) return 1;
+      if (needed.unit === pack.unit) {
+        return Math.max(1, Math.ceil(needed.qty / pack.qty));
+      }
+      return 1;
+    }
+
+    function parsePrice(val) {
+      if (val === '' || val === null || val === undefined) return null;
+      const n = parseFloat(String(val).replace(/[^0-9.]/g, ''));
+      return isNaN(n) ? null : n;
+    }
+
+    function findPriceEntry(rawItem) {
+      const clean = cleanSearchTerm(rawItem);
+      if (!clean) return null;
+      return STATE.priceBook.find(p => canonicalizeItemName(p['Item']) === clean) || null;
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      if (CURRENT_TAB === 'cookbook') renderCookbook(app);
+      if (CURRENT_TAB === 'plan') renderPlan(app);
+      if (CURRENT_TAB === 'inventory') renderInventory(app);
+      if (CURRENT_TAB === 'shop') renderShop(app);
+    }
+
+    function renderCookbook(app) {
+      const q = SEARCH.toLowerCase();
+      const filtered = STATE.recipes.filter(r => {
+        const matchQ = !q ||
+          (r['Recipe Name'] || '').toLowerCase().includes(q) ||
+          (r['Key Ingredients'] || '').toLowerCase().includes(q) ||
+          (r['Category'] || '').toLowerCase().includes(q);
+        const matchZW = !ZERO_WASTE_ONLY || matchesPriority(r);
+        return matchQ && matchZW;
+      });
+
+      const cardsHtml = filtered.map(r => {
+        const zwBadge = matchesPriority(r)
+          ? '<span class="text-[10px] bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full">🌱 Uses Stock</span>'
+          : '';
+        const idx = STATE.recipes.indexOf(r);
+        return '<div onclick="openRecipeByIdx(' + idx + ')" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
+          + '<div class="flex justify-between items-start gap-2">'
+          + '<span class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">' + esc(r['Category']) + '</span>'
+          + zwBadge
+          + '</div>'
+          + '<h3 class="font-bold text-base text-stone-900 mt-0.5">' + esc(r['Recipe Name']) + '</h3>'
+          + '<p class="text-xs text-stone-500 mt-1 line-clamp-1">' + esc(r['Key Ingredients']) + '</p>'
+          + '<div class="flex gap-3 text-[11px] text-stone-600 mt-2.5 font-medium">'
+          + '<span>⏱ ' + esc(r['Prep/Cook Time']) + '</span>'
+          + '<span>🍽 ' + esc(r['Base Servings']) + ' serves</span>'
+          + '<span>' + esc(r['Dietary Tags']) + '</span>'
+          + '</div></div>';
+      }).join('');
+
+      const zwBtnCls = ZERO_WASTE_ONLY
+        ? 'bg-emerald-800 text-white border-emerald-800'
+        : 'bg-white text-stone-700 border-stone-300';
+
+      app.innerHTML = '<div class="space-y-2">'
+        + '<input type="search" value="' + esc(SEARCH) + '" oninput="SEARCH=this.value; render()" placeholder="Search recipes or ingredients..." class="w-full bg-white border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm shadow-2xs focus:outline-none focus:border-emerald-700" />'
+        + '<div class="flex gap-2">'
+        + '<button onclick="ZERO_WASTE_ONLY=!ZERO_WASTE_ONLY; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border ' + zwBtnCls + '">🌱 Use Fridge &amp; Garden First</button>'
+        + '</div></div>'
+        + '<div class="space-y-2.5">' + cardsHtml + '</div>';
+    }
+
+    function openRecipeByIdx(idx) {
+      ACTIVE_RECIPE = STATE.recipes[idx];
+      if (!ACTIVE_RECIPE) return;
+      ACTIVE_SERVINGS = Number(ACTIVE_RECIPE['Base Servings']) || 4;
+      document.getElementById('mCat').textContent = ACTIVE_RECIPE['Category'] || '';
+      document.getElementById('mTitle').textContent = ACTIVE_RECIPE['Recipe Name'];
+      document.getElementById('mTools').textContent = ACTIVE_RECIPE['Tools & Equipment'] || 'Standard kitchen tools';
+      document.getElementById('mVeg').textContent = ACTIVE_RECIPE['Veg Boost / Side Ideas'] || '—';
+      document.getElementById('mStorage').textContent = ACTIVE_RECIPE['Storage (Fridge / Freezer)'] || '—';
+      renderModalBody();
+      document.getElementById('recipeModal').classList.remove('hidden');
+    }
+
+    function stepServings(delta) {
+      ACTIVE_SERVINGS = Math.max(1, ACTIVE_SERVINGS + delta);
+      renderModalBody();
+    }
+
+    function scaleLine(line, ratio) {
+      return line.replace(/(\d+(?:\.\d+)?)/g, function(m) {
+        const val = parseFloat(m) * ratio;
+        return Number.isInteger(val) ? val : Math.round(val * 10) / 10;
+      });
+    }
+
+    function renderModalBody() {
+      const base = Number(ACTIVE_RECIPE['Base Servings']) || 4;
+      const ratio = ACTIVE_SERVINGS / base;
+      document.getElementById('mServings').textContent = ACTIVE_SERVINGS + ' srv';
+
+      const rawIng = (ACTIVE_RECIPE['Full Ingredients & Quantities'] || '').split(/\n|;/).map(s => s.replace(/^[-•]\s*/, '').trim()).filter(Boolean);
+      document.getElementById('mIngredients').innerHTML = rawIng.map(item =>
+        '<label class="flex items-start gap-2.5 p-2 rounded-lg bg-stone-50 border border-stone-200">'
+        + '<input type="checkbox" class="mt-1 accent-emerald-700" />'
+        + '<span>' + esc(scaleLine(item, ratio)) + '</span></label>'
+      ).join('');
+
+      const steps = (ACTIVE_RECIPE['Method'] || '').split(/(?=\d+\.\s)/).map(s => s.trim()).filter(Boolean);
+      document.getElementById('mMethod').innerHTML = steps.map(s =>
+        '<p class="bg-stone-50 p-3 rounded-xl border border-stone-100">' + esc(s) + '</p>'
+      ).join('');
+    }
+
+    function closeRecipe() {
+      document.getElementById('recipeModal').classList.add('hidden');
+    }
+
+    function buildOptions(list, selectedName, placeholder) {
+      let html = '<option value="">' + placeholder + '</option>';
+      list.forEach(r => {
+        const name = r['Recipe Name'] || '';
+        const sel = name === selectedName ? ' selected' : '';
+        html += '<option value="' + esc(name) + '"' + sel + '>' + esc(name) + '</option>';
+      });
+      return html;
+    }
+
+    function renderPlan(app) {
+      const dinnerRecipes = STATE.recipes.filter(isDinnerRecipe);
+      const baseRecipes = STATE.recipes.filter(isBaseRecipe);
+      const snackRecipes = STATE.recipes.filter(isSnackOrBakingRecipe);
+
+      const indexed = STATE.weeklyPlan.map((row, idx) => ({ row: row, idx: idx }));
+      const dinnerRows = indexed.filter(x => x.row['Meal Type'] === 'Dinner');
+      const baseRows = indexed.filter(x => x.row['Meal Type'] === 'Base');
+      const snackRows = indexed.filter(x => x.row['Meal Type'] === 'Snack/Baking');
+
+      const dinnerHtml = dinnerRows.map(x => {
+        const row = x.row;
+        const idx = x.idx;
+        return '<div class="bg-white p-3.5 rounded-2xl border border-stone-200 space-y-2">'
+          + '<div class="flex justify-between items-center">'
+          + '<span class="font-bold text-sm text-emerald-900">' + esc(row['Day']) + '</span>'
+          + '<div class="flex items-center gap-1.5 text-xs"><span>Servings:</span>'
+          + '<input type="number" min="1" max="16" value="' + (row['Servings Needed'] || 4) + '" onchange="STATE.weeklyPlan[' + idx + '][\'Servings Needed\']=this.value; syncPlan()" class="w-12 border border-stone-300 rounded-lg px-1.5 py-1 text-center font-bold" />'
+          + '</div></div>'
+          + '<select onchange="STATE.weeklyPlan[' + idx + '][\'Selected Recipe\']=this.value; syncPlan()" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50">'
+          + buildOptions(dinnerRecipes, row['Selected Recipe'], '— Select Dinner —')
+          + '</select></div>';
+      }).join('');
+
+      const baseHtml = baseRows.length === 0
+        ? '<p class="text-xs text-stone-500 bg-white p-3 rounded-xl border border-dashed border-stone-300">No bases queued this week. Tap <strong>+ Add Base</strong> to prep stocks or sauces.</p>'
+        : baseRows.map((x, i) => {
+            const row = x.row;
+            const idx = x.idx;
+            return '<div class="bg-white p-3.5 rounded-2xl border border-amber-200 space-y-2">'
+              + '<div class="flex justify-between items-center">'
+              + '<span class="font-bold text-xs uppercase tracking-wide text-amber-800">Base #' + (i + 1) + '</span>'
+              + '<div class="flex items-center gap-2 text-xs"><span>Batch/Srv:</span>'
+              + '<input type="number" min="1" max="20" value="' + (row['Servings Needed'] || 4) + '" onchange="STATE.weeklyPlan[' + idx + '][\'Servings Needed\']=this.value; syncPlan()" class="w-12 border border-stone-300 rounded-lg px-1.5 py-1 text-center font-bold" />'
+              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50" title="Remove">✕</button>'
+              + '</div></div>'
+              + '<select onchange="STATE.weeklyPlan[' + idx + '][\'Selected Recipe\']=this.value; syncPlan()" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-amber-50/40">'
+              + buildOptions(baseRecipes, row['Selected Recipe'], '— Select Base / Stock —')
+              + '</select></div>';
+          }).join('');
+
+      const snackHtml = snackRows.length === 0
+        ? '<p class="text-xs text-stone-500 bg-white p-3 rounded-xl border border-dashed border-stone-300">No baking or snacks planned yet. Tap <strong>+ Add Snack / Bake</strong>.</p>'
+        : snackRows.map((x, i) => {
+            const row = x.row;
+            const idx = x.idx;
+            return '<div class="bg-white p-3.5 rounded-2xl border border-stone-200 space-y-2">'
+              + '<div class="flex justify-between items-center">'
+              + '<span class="font-bold text-xs uppercase tracking-wide text-stone-600">Bake / Snack #' + (i + 1) + '</span>'
+              + '<div class="flex items-center gap-2 text-xs"><span>Servings:</span>'
+              + '<input type="number" min="1" max="24" value="' + (row['Servings Needed'] || 8) + '" onchange="STATE.weeklyPlan[' + idx + '][\'Servings Needed\']=this.value; syncPlan()" class="w-12 border border-stone-300 rounded-lg px-1.5 py-1 text-center font-bold" />'
+              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50" title="Remove">✕</button>'
+              + '</div></div>'
+              + '<select onchange="STATE.weeklyPlan[' + idx + '][\'Selected Recipe\']=this.value; syncPlan()" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50">'
+              + buildOptions(snackRecipes, row['Selected Recipe'], '— Select Snack / Bake —')
+              + '</select></div>';
+          }).join('');
+
+      app.innerHTML = '<div class="space-y-2.5">'
+        + '<div class="flex justify-between items-center gap-2">'
+        + '<h2 class="font-bold text-base">🍽️ Weekly Dinners</h2>'
+        + '<button onclick="buildSmartPantryPlan()" class="bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-full">✨ Smart Pantry Plan</button>'
+        + '</div>' + dinnerHtml + '</div>'
+        + '<div class="space-y-2.5 pt-2">'
+        + '<div class="flex justify-between items-center">'
+        + '<h2 class="font-bold text-base">🍲 Bases, Sauces &amp; Stocks</h2>'
+        + '<button onclick="addExtraPlanRow(\'Base\')" class="bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-full">+ Add Base</button>'
+        + '</div>' + baseHtml + '</div>'
+        + '<div class="space-y-2.5 pt-2">'
+        + '<div class="flex justify-between items-center">'
+        + '<h2 class="font-bold text-base">🍪 Snacks &amp; Baking</h2>'
+        + '<button onclick="addExtraPlanRow(\'Snack/Baking\')" class="bg-stone-800 text-white text-xs font-semibold px-3 py-1.5 rounded-full">+ Add Snack / Bake</button>'
+        + '</div>' + snackHtml + '</div>'
+        + '<button onclick="buildShoppingFromPlan()" class="w-full bg-emerald-900 text-white font-bold py-3.5 rounded-2xl shadow mt-2">🛒 Build Smart Shopping List (All Sections)</button>';
+    }
+
+    function addExtraPlanRow(mealType) {
+      STATE.weeklyPlan.push({
+        'Day': mealType === 'Base' ? 'Prep' : 'Snacks',
+        'Meal Type': mealType,
+        'Selected Recipe': '',
+        'Servings Needed': mealType === 'Base' ? 4 : 8,
+        'Notes': ''
+      });
+      syncPlan();
+    }
+
+    function removePlanRow(idx) {
+      STATE.weeklyPlan.splice(idx, 1);
+      syncPlan();
+    }
+
+    async function buildSmartPantryPlan() {
+      const dinnersOnly = STATE.recipes.filter(isDinnerRecipe);
+      const expiringSoon = [];
+      const inStockItems = [];
+
+      STATE.inventory.forEach(i => {
+        if (i['Status'] === 'Low / Out') return;
+        const name = canonicalizeItemName(i['Item']);
+        if (!name || name.length < 3) return;
+        const d = daysUntilExpiry(i['Expiry Date']);
+        if (i['Status'] === 'Use This Week' || (d !== null && d <= 7)) {
+          expiringSoon.push({ name: name, urgent: (d !== null && d <= 3) });
+        } else if (i['Source / Location'] !== 'Spices & Herbs') {
+          inStockItems.push(name);
+        }
+      });
+
+      const scored = dinnersOnly.map(r => {
+        const hay = ((r['Key Ingredients'] || '') + ' ' + (r['Full Ingredients & Quantities'] || '')).toLowerCase();
+        let score = 0;
+        let expHits = 0;
+        let stockHits = 0;
+
+        expiringSoon.forEach(item => {
+          if (hay.includes(item.name)) {
+            score += item.urgent ? 15 : 10;
+            expHits++;
+          }
+        });
+        inStockItems.forEach(name => {
+          if (hay.includes(name)) {
+            score += 2;
+            stockHits++;
+          }
+        });
+
+        return { recipe: r, score: score, expHits: expHits, stockHits: stockHits };
+      });
+
+      scored.sort((a, b) => b.score - a.score);
+
+      let idx = 0;
+      let totalExpHits = 0;
+      let totalStockHits = 0;
+      STATE.weeklyPlan.forEach(row => {
+        if (row['Meal Type'] === 'Dinner' && scored[idx]) {
+          row['Selected Recipe'] = scored[idx].recipe['Recipe Name'];
+          totalExpHits += scored[idx].expHits;
+          totalStockHits += scored[idx].stockHits;
+          idx++;
+        }
+      });
+
+      setStatus('Saving Smart Pantry Plan...');
+      try {
+        const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
+        applyState(data);
+        setStatus('Smart Plan ready • ' + totalExpHits + ' expiring & ' + totalStockHits + ' pantry matches ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function syncPlan() {
+      setStatus('Saving plan...');
+      try {
+        const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
+        applyState(data);
+        setStatus('Plan saved ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function buildShoppingFromPlan() {
+      const inStock = STATE.inventory
+        .filter(i => i['Status'] !== 'Low / Out')
+        .map(i => canonicalizeItemName(i['Item']))
+        .filter(Boolean);
+
+      const merged = {};
+      const order = [];
+      const existingExtras = STATE.shoppingList.filter(i => i['Total Quantity Needed'] === 'Extra / Household');
+
+      STATE.weeklyPlan.forEach(row => {
+        const rec = STATE.recipes.find(r => r['Recipe Name'] === row['Selected Recipe']);
+        if (!rec) return;
+        const ratio = (Number(row['Servings Needed']) || 4) / (Number(rec['Base Servings']) || 4);
+        const label = row['Meal Type'] === 'Dinner' ? row['Day'] : (row['Meal Type'] + ': ' + rec['Recipe Name']);
+
+        (rec['Full Ingredients & Quantities'] || '').split(/\n|;/).map(s => s.replace(/^[-•]\s*/, '').trim()).filter(Boolean).forEach(line => {
+          if (shouldSkipStaple(line)) return;
+
+          const scaled = scaleLine(line, ratio);
+          const parsed = parseQtyUnit(scaled);
+          if (!parsed.name) return;
+
+          const hasInStock = inStock.some(st => st.length > 2 && (parsed.name === st || parsed.name.includes(st) || st.includes(parsed.name)));
+          if (hasInStock) return;
+
+          if (isSpiceName(parsed.name)) {
+            const spiceKey = parsed.name + '|jar';
+            if (!merged[spiceKey]) {
+              merged[spiceKey] = { qty: 1, unit: 'jar', displayName: parsed.name, labels: [label] };
+              order.push(spiceKey);
+            } else if (merged[spiceKey].labels.indexOf(label) === -1) {
+              merged[spiceKey].labels.push(label);
+            }
+            return;
+          }
+
+          const key = parsed.name + '|' + parsed.unit;
+          if (!merged[key]) {
+            merged[key] = { qty: parsed.qty, unit: parsed.unit, displayName: parsed.name, labels: [label] };
+            order.push(key);
+          } else {
+            if (merged[key].qty !== null && parsed.qty !== null) {
+              merged[key].qty = merged[key].qty + parsed.qty;
+            }
+            if (merged[key].labels.indexOf(label) === -1) {
+              merged[key].labels.push(label);
+            }
+          }
+        });
+      });
+
+      const items = order.map(key => {
+        const entry = merged[key];
+        let itemText = entry.displayName;
+        if (entry.qty !== null) {
+          const roundedQty = Math.ceil(entry.qty);
+          if (entry.unit === 'jar') {
+            itemText = '1 jar ' + entry.displayName;
+          } else if (entry.unit) {
+            itemText = roundedQty + entry.unit + ' ' + entry.displayName;
+          } else {
+            let nameOut = entry.displayName;
+            if (roundedQty > 1 && !nameOut.toLowerCase().endsWith('s')) {
+              nameOut = nameOut + 's';
+            }
+            itemText = roundedQty + ' ' + nameOut;
+          }
+        }
+        return {
+          'Supermarket Aisle': entry.unit === 'jar' ? 'Spices & Herbs' : 'Groceries',
+          'Item': itemText,
+          'Total Quantity Needed': entry.labels.join(', '),
+          'Checked': false
+        };
+      }).concat(existingExtras);
+
+      setStatus('Building shopping list...');
+      try {
+        const data = await apiPost('saveShoppingList', items);
+        applyState(data);
+        setStatus('Shopping list ready ✓');
+        setTab('shop');
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    function renderInventory(app) {
+      const filters = ['All', 'Fridge (Use First)', 'Garden Harvest', 'Freezer Stash', 'Pantry Staples', 'Spices & Herbs'];
+      const filterBar = filters.map(f => {
+        const active = PANTRY_FILTER === f;
+        const cls = active
+          ? 'bg-emerald-800 text-white border-emerald-800'
+          : 'bg-white text-stone-600 border-stone-300';
+        const shortLbl = f === 'Fridge (Use First)' ? 'Fridge' : (f === 'Garden Harvest' ? 'Garden' : (f === 'Freezer Stash' ? 'Freezer' : (f === 'Pantry Staples' ? 'Pantry' : (f === 'Spices & Herbs' ? 'Spices' : 'All'))));
+        return '<button onclick="PANTRY_FILTER=\'' + f + '\'; render()" class="text-[11px] px-2.5 py-1 rounded-full font-semibold border shrink-0 ' + cls + '">' + shortLbl + '</button>';
+      }).join('');
+
+      const sorted = STATE.inventory
+        .map((item, idx) => ({ item: item, idx: idx }))
+        .filter(x => PANTRY_FILTER === 'All' || x.item['Source / Location'] === PANTRY_FILTER)
+        .sort((a, b) => {
+          const da = daysUntilExpiry(a.item['Expiry Date']);
+          const db = daysUntilExpiry(b.item['Expiry Date']);
+          const aUrg = da !== null && da <= 7 ? da : 9999;
+          const bUrg = db !== null && db <= 7 ? db : 9999;
+          return aUrg - bUrg;
+        });
+
+      const listHtml = sorted.length === 0
+        ? '<p class="text-xs text-stone-500 bg-white p-3 rounded-xl border border-dashed border-stone-300">No items in this category yet.</p>'
+        : sorted.map(x => {
+            const item = x.item;
+            const idx = x.idx;
+            const d = daysUntilExpiry(item['Expiry Date']);
+            const urgentBorder = d !== null && d <= 3 ? 'border-amber-400 bg-amber-50/30' : 'border-stone-200 bg-white';
+            const statusCls = item['Status'] === 'Use This Week'
+              ? 'bg-amber-100 text-amber-900'
+              : (item['Status'] === 'In Stock' ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900');
+            const notesHtml = item['Use By / Notes'] ? '<p class="text-xs text-stone-500">' + esc(item['Use By / Notes']) + '</p>' : '';
+
+            return '<div class="' + urgentBorder + ' p-3 rounded-xl border space-y-2">'
+              + '<div class="flex items-start justify-between gap-2">'
+              + '<div class="min-w-0">'
+              + '<div class="flex items-center gap-1.5 flex-wrap">'
+              + '<p class="text-[10px] font-bold uppercase text-stone-400">' + esc(item['Source / Location']) + '</p>'
+              + expiryBadgeHtml(item['Expiry Date'])
+              + '</div>'
+              + '<p class="text-sm font-semibold text-stone-900 mt-0.5">' + esc(item['Item']) + '</p>'
+              + notesHtml
+              + '</div>'
+              + '<div class="flex items-center gap-1.5 shrink-0">'
+              + '<button onclick="cycleStatus(' + idx + ')" class="text-[11px] font-bold px-2.5 py-1 rounded-full ' + statusCls + '">' + esc(item['Status']) + '</button>'
+              + '<button onclick="deleteInv(' + idx + ')" class="w-7 h-7 flex items-center justify-center rounded-full bg-stone-100 active:bg-rose-100 text-stone-500 hover:text-rose-600 text-xs" title="Delete item">🗑️</button>'
+              + '</div></div>'
+              + '<div class="flex items-center justify-between pt-1 border-t border-stone-100 text-[11px] text-stone-500">'
+              + '<span>Expiry Date:</span>'
+              + '<input type="date" value="' + esc(item['Expiry Date'] || '') + '" onchange="updateInvExpiry(' + idx + ', this.value)" class="bg-stone-50 border border-stone-200 rounded-lg px-2 py-0.5 text-xs text-stone-700" />'
+              + '</div></div>';
+          }).join('');
+
+      app.innerHTML = '<div class="grid grid-cols-2 gap-2">'
+        + '<button onclick="openBarcodeScanner()" class="bg-emerald-900 text-white rounded-2xl p-3.5 text-left space-y-0.5 shadow-2xs active:scale-[0.99] transition">'
+        + '<p class="font-bold text-sm">🏁 Scan Barcode</p>'
+        + '<p class="text-[11px] text-emerald-200">Live camera lookup</p></button>'
+        + '<label class="bg-stone-800 text-white rounded-2xl p-3.5 text-left space-y-0.5 shadow-2xs cursor-pointer active:scale-[0.99] transition">'
+        + '<p class="font-bold text-sm">📷 Scan Photo</p>'
+        + '<p class="text-[11px] text-stone-300">Fridge or garden basket</p>'
+        + '<input type="file" accept="image/*" capture="environment" onchange="handlePhoto(event)" class="hidden" /></label></div>'
+        + '<div class="bg-white p-3 rounded-2xl border border-stone-200 space-y-2">'
+        + '<div class="flex gap-2">'
+        + '<input id="newInvItem" placeholder="Add fridge, pantry, spice or garden item..." onkeydown="if(event.key===\'Enter\') addInv()" class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-sm" />'
+        + '<button onclick="addInv()" class="bg-emerald-800 text-white px-4 rounded-xl font-bold text-sm">+</button></div>'
+        + '<div class="flex gap-2 items-center">'
+        + '<select id="newInvLoc" class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-2.5 py-1.5 text-xs">'
+        + '<option>Fridge (Use First)</option><option>Garden Harvest</option><option>Freezer Stash</option><option>Pantry Staples</option><option>Spices &amp; Herbs</option></select>'
+        + '<div class="flex items-center gap-1.5 text-xs text-stone-500"><span>Exp:</span>'
+        + '<input id="newInvExp" type="date" class="bg-stone-50 border border-stone-300 rounded-xl px-2 py-1 text-xs text-stone-800" /></div></div></div>'
+        + '<div class="flex gap-1.5 overflow-x-auto pb-1">' + filterBar + '</div>'
+        + '<div class="space-y-2">' + listHtml + '</div>';
+    }
+
+    function openBarcodeScanner() {
+      document.getElementById('barcodeModal').classList.remove('hidden');
+      document.getElementById('manualBarcode').value = '';
+      document.getElementById('barcodeStatus').textContent = 'Starting camera...';
+
+      try {
+        QR_SCANNER = new Html5Qrcode('barcodeReader');
+        QR_SCANNER.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 120 } },
+          function(decodedText) {
+            handleBarcodeFound(decodedText);
+          },
+          function() {}
+        ).then(function() {
+          document.getElementById('barcodeStatus').textContent = 'Point camera at a Woolies/Coles barcode...';
+        }).catch(function(err) {
+          document.getElementById('barcodeStatus').textContent = 'Camera unavailable (' + err + '). Type barcode below.';
+        });
+      } catch (e) {
+        document.getElementById('barcodeStatus').textContent = 'Scanner unavailable. Type barcode below.';
+      }
+    }
+
+    function closeBarcodeScanner() {
+      document.getElementById('barcodeModal').classList.add('hidden');
+      if (QR_SCANNER) {
+        QR_SCANNER.stop().catch(function() {}).finally(function() {
+          try { QR_SCANNER.clear(); } catch (e) {}
+          QR_SCANNER = null;
+        });
+      }
+    }
+
+    async function handleBarcodeFound(code) {
+      const cleanCode = String(code || '').replace(/\D/g, '');
+      if (!cleanCode) return;
+      document.getElementById('barcodeStatus').textContent = 'Looking up ' + cleanCode + '...';
+      if (QR_SCANNER) {
+        try { await QR_SCANNER.stop(); } catch (e) {}
+        try { QR_SCANNER.clear(); } catch (e) {}
+        QR_SCANNER = null;
+      }
+
+      try {
+        const res = await apiPost('lookupBarcode', { barcode: cleanCode });
+        closeBarcodeScanner();
+        if (res && res.found) {
+          STATE.inventory.unshift({
+            'Source / Location': res.location || 'Pantry Staples',
+            'Item': res.item,
+            'Status': res.location === 'Fridge (Use First)' ? 'Use This Week' : 'In Stock',
+            'Use By / Notes': res.quantity ? ('Scanned • ' + res.quantity) : 'Scanned via barcode',
+            'Expiry Date': ''
+          });
+          setStatus('Added: ' + res.item + ' ✓');
+          syncInv();
+        } else {
+          setStatus('Barcode ' + cleanCode + ' not in Open Food Facts — type item name below');
+          const inp = document.getElementById('newInvItem');
+          if (inp) inp.focus();
+        }
+      } catch (err) {
+        closeBarcodeScanner();
+        setStatus('Barcode Error: ' + err.message);
+      }
+    }
+
+    function addInv() {
+      const val = document.getElementById('newInvItem').value.trim();
+      const loc = document.getElementById('newInvLoc').value;
+      const exp = document.getElementById('newInvExp').value;
+      if (!val) return;
+      STATE.inventory.unshift({
+        'Source / Location': loc,
+        'Item': val,
+        'Status': loc === 'Spices & Herbs' ? 'In Stock' : 'Use This Week',
+        'Use By / Notes': 'Added via app',
+        'Expiry Date': exp || ''
+      });
+      syncInv();
+    }
+
+    function deleteInv(idx) {
+      STATE.inventory.splice(idx, 1);
+      syncInv();
+    }
+
+    function updateInvExpiry(idx, val) {
+      STATE.inventory[idx]['Expiry Date'] = val;
+      syncInv();
+    }
+
+    function cycleStatus(idx) {
+      const order = ['Use This Week', 'In Stock', 'Low / Out'];
+      const cur = order.indexOf(STATE.inventory[idx]['Status']);
+      STATE.inventory[idx]['Status'] = order[(cur + 1) % order.length];
+      syncInv();
+    }
+
+    async function syncInv() {
+      setStatus('Updating pantry...');
+      try {
+        const data = await apiPost('saveInventory', STATE.inventory);
+        applyState(data);
+        setStatus('Pantry synced ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    function handlePhoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      setStatus('Scanning photo with Gemini...');
+      const reader = new FileReader();
+      reader.onload = async function() {
+        try {
+          const base64 = reader.result.split(',')[1];
+          const data = await apiPost('scanFridgePhoto', { base64: base64, mimeType: file.type });
+          applyState(data);
+          setStatus('Photo items added ✓');
+          render();
+        } catch (err) {
+          setStatus('Scan error: ' + err.message);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderShop(app) {
+      let wooliesTotal = 0;
+      let colesTotal = 0;
+      let bestMixTotal = 0;
+      let pricedCount = 0;
+
+      STATE.shoppingList.forEach(item => {
+        const p = findPriceEntry(item['Item']);
+        if (!p) return;
+        const w = parsePrice(p['Woolworths Price']);
+        const c = parsePrice(p['Coles Price']);
+        if (w !== null || c !== null) {
+          const packs = calcPacksNeeded(item['Item'], p['Pack Size']);
+          const wCost = (w !== null ? w : c) * packs;
+          const cCost = (c !== null ? c : w) * packs;
+          pricedCount++;
+          wooliesTotal += wCost;
+          colesTotal += cCost;
+          bestMixTotal += Math.min(wCost, cCost);
+        }
+      });
+
+      const bestSingle = Math.min(wooliesTotal, colesTotal);
+      const mixSavings = Math.max(0, bestSingle - bestMixTotal);
+      const mixSub = pricedCount > 0 && mixSavings > 0.01
+        ? '<p class="text-[10px] font-semibold text-amber-700 mt-0.5">Save $' + mixSavings.toFixed(2) + '</p>'
+        : '';
+
+      const summaryNote = pricedCount > 0
+        ? 'Based on ' + pricedCount + ' of ' + STATE.shoppingList.length + ' items in Price Book • Tap <strong>$</strong> to set pack size &amp; price'
+        : 'Tap <strong>🔍 Specials</strong> or <strong>🟢 W</strong> / <strong>🔴 C</strong> to check prices, then tap <strong>$</strong>';
+
+      const itemsHtml = STATE.shoppingList.length === 0
+        ? '<p class="text-sm text-stone-500">No items yet. Build your list from the Plan tab or add extras above!</p>'
+        : STATE.shoppingList.map((item, idx) => {
+            const q = encodeURIComponent(cleanSearchTerm(item['Item']));
+            const wUrl = 'https://www.woolworths.com.au/shop/search/products?searchTerm=' + q;
+            const cUrl = 'https://www.coles.com.au/search/products?q=' + q;
+            const p = findPriceEntry(item['Item']);
+            const w = p ? parsePrice(p['Woolworths Price']) : null;
+            const c = p ? parsePrice(p['Coles Price']) : null;
+            const packs = p ? calcPacksNeeded(item['Item'], p['Pack Size']) : 1;
+            const wTotal = w !== null ? w * packs : null;
+            const cTotal = c !== null ? c * packs : null;
+            const wBest = wTotal !== null && (cTotal === null || wTotal <= cTotal);
+            const cBest = cTotal !== null && (wTotal === null || cTotal < wTotal);
+
+            let priceRow = '';
+            if (p) {
+              let chips = '';
+              if (packs > 1) {
+                const packLbl = p['Pack Size'] ? '×' + packs + ' (' + esc(p['Pack Size']) + ')' : '×' + packs;
+                chips += '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">' + packLbl + '</span>';
+              } else if (p['Pack Size']) {
+                chips += '<span class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-500">' + esc(p['Pack Size']) + '</span>';
+              }
+              if (wTotal !== null) {
+                const wCls = wBest ? 'bg-emerald-100 text-emerald-900 font-bold' : 'bg-stone-100 text-stone-600';
+                chips += '<span class="px-2 py-0.5 rounded-full ' + wCls + '">🟢 $' + wTotal.toFixed(2) + '</span>';
+              }
+              if (cTotal !== null) {
+                const cCls = cBest ? 'bg-rose-100 text-rose-900 font-bold' : 'bg-stone-100 text-stone-600';
+                chips += '<span class="px-2 py-0.5 rounded-full ' + cCls + '">🔴 $' + cTotal.toFixed(2) + '</span>';
+              }
+              if (p['Special / Notes']) {
+                chips += '<span class="text-amber-800 font-medium">★ ' + esc(p['Special / Notes']) + '</span>';
+              }
+              if (chips) {
+                priceRow = '<div class="flex items-center gap-1.5 flex-wrap pl-7 text-[11px]">' + chips + '</div>';
+              }
+            }
+
+            const checkedAttr = item['Checked'] ? ' checked' : '';
+            const strikeCls = item['Checked'] ? ' line-through text-stone-400' : '';
+
+            return '<div class="bg-white p-3 rounded-xl border border-stone-200 space-y-2">'
+              + '<div class="flex items-start gap-3">'
+              + '<input type="checkbox"' + checkedAttr + ' onchange="toggleShop(' + idx + ')" class="w-4 h-4 mt-1 accent-emerald-700 shrink-0" />'
+              + '<div class="flex-1 min-w-0' + strikeCls + '">'
+              + '<p class="text-sm font-medium">' + esc(item['Item']) + '</p>'
+              + '<p class="text-[11px] text-stone-400">' + esc(item['Total Quantity Needed']) + '</p>'
+              + '</div>'
+              + '<div class="flex items-center gap-1 shrink-0">'
+              + '<a href="' + wUrl + '" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100" title="Search Woolworths">🟢 W</a>'
+              + '<a href="' + cUrl + '" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100" title="Search Coles">🔴 C</a>'
+              + '<button onclick="openPriceModal(' + idx + ')" class="px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-bold text-stone-700 hover:bg-stone-200" title="Log Price">$</button>'
+              + '<button onclick="deleteShopItem(' + idx + ')" class="px-1.5 py-1 rounded-lg bg-stone-100 text-[11px] text-stone-500 hover:text-rose-600" title="Remove">🗑️</button>'
+              + '</div></div>'
+              + priceRow + '</div>';
+          }).join('');
+
+      app.innerHTML = '<div class="flex justify-between items-center">'
+        + '<h2 class="font-bold text-base">Woolworths / Coles List</h2>'
+        + '<div class="flex gap-1.5">'
+        + '<button onclick="refreshPrices()" class="bg-amber-600 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full">🔍 Specials</button>'
+        + '<button onclick="moveCheckedToFridge()" class="bg-emerald-800 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full">✓ Restock</button></div></div>'
+        + '<div class="bg-white p-3 rounded-2xl border border-stone-200 grid grid-cols-3 gap-2 text-center">'
+        + '<div class="bg-emerald-50/70 rounded-xl p-2 border border-emerald-200">'
+        + '<p class="text-[10px] font-bold text-emerald-800">🟢 Woolies</p>'
+        + '<p class="text-base font-extrabold text-emerald-950 mt-0.5">' + (pricedCount > 0 ? '$' + wooliesTotal.toFixed(2) : '—') + '</p></div>'
+        + '<div class="bg-rose-50/70 rounded-xl p-2 border border-rose-200">'
+        + '<p class="text-[10px] font-bold text-rose-800">🔴 Coles</p>'
+        + '<p class="text-base font-extrabold text-rose-950 mt-0.5">' + (pricedCount > 0 ? '$' + colesTotal.toFixed(2) : '—') + '</p></div>'
+        + '<div class="bg-amber-50/80 rounded-xl p-2 border border-amber-300">'
+        + '<p class="text-[10px] font-bold text-amber-900">⚡ Best Mix</p>'
+        + '<p class="text-base font-extrabold text-amber-950 mt-0.5">' + (pricedCount > 0 ? '$' + bestMixTotal.toFixed(2) : '—') + '</p>' + mixSub + '</div>'
+        + '<p class="col-span-3 text-[11px] text-stone-400">' + summaryNote + '</p></div>'
+        + '<div class="bg-white p-2.5 rounded-2xl border border-stone-200 flex gap-2">'
+        + '<input id="newShopItem" placeholder="Add extra item (e.g. apples, al foil, bin bags)..." onkeydown="if(event.key===\'Enter\') addShopItem()" class="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-sm" />'
+        + '<button onclick="addShopItem()" class="bg-emerald-800 text-white px-4 rounded-xl font-bold text-sm">+</button></div>'
+        + '<div class="space-y-2">' + itemsHtml + '</div>';
+    }
+
+    async function addShopItem() {
+      const input = document.getElementById('newShopItem');
+      const val = input.value.trim();
+      if (!val) return;
+      STATE.shoppingList.unshift({
+        'Supermarket Aisle': 'Extra / Household',
+        'Item': val,
+        'Total Quantity Needed': 'Extra / Household',
+        'Checked': false
+      });
+      setStatus('Adding item...');
+      try {
+        const data = await apiPost('saveShoppingList', STATE.shoppingList);
+        applyState(data);
+        setStatus('Item added ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function deleteShopItem(idx) {
+      STATE.shoppingList.splice(idx, 1);
+      setStatus('Removing item...');
+      try {
+        const data = await apiPost('saveShoppingList', STATE.shoppingList);
+        applyState(data);
+        setStatus('Item removed ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    function openPriceModal(shopIdx) {
+      const item = STATE.shoppingList[shopIdx];
+      if (!item) return;
+      const rawItem = item['Item'];
+      const existing = findPriceEntry(rawItem);
+      const cleanName = existing ? existing['Item'] : cleanSearchTerm(rawItem);
+      document.getElementById('pmItem').value = cleanName;
+      document.getElementById('pmPack').value = existing ? (existing['Pack Size'] || '') : '';
+      document.getElementById('pmWoolies').value = existing && parsePrice(existing['Woolworths Price']) !== null ? parsePrice(existing['Woolworths Price']).toFixed(2) : '';
+      document.getElementById('pmColes').value = existing && parsePrice(existing['Coles Price']) !== null ? parsePrice(existing['Coles Price']).toFixed(2) : '';
+      document.getElementById('pmNotes').value = existing ? (existing['Special / Notes'] || '') : '';
+      document.getElementById('priceModal').classList.remove('hidden');
+    }
+
+    function closePriceModal() {
+      document.getElementById('priceModal').classList.add('hidden');
+    }
+
+    async function savePriceEntry() {
+      const name = document.getElementById('pmItem').value.trim();
+      if (!name) return;
+      const packVal = document.getElementById('pmPack').value.trim();
+      const wVal = document.getElementById('pmWoolies').value;
+      const cVal = document.getElementById('pmColes').value;
+      const notes = document.getElementById('pmNotes').value.trim();
+
+      const idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === canonicalizeItemName(name));
+      const entry = {
+        'Item': canonicalizeItemName(name) || name,
+        'Woolworths Price': wVal !== '' ? Number(wVal) : '',
+        'Coles Price': cVal !== '' ? Number(cVal) : '',
+        'Special / Notes': notes,
+        'Last Updated': '',
+        'Pack Size': packVal
+      };
+      if (idx >= 0) STATE.priceBook[idx] = entry;
+      else STATE.priceBook.unshift(entry);
+
+      closePriceModal();
+      setStatus('Saving price...');
+      try {
+        const data = await apiPost('savePriceBook', STATE.priceBook);
+        applyState(data);
+        setStatus('Price Book saved ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function toggleShop(idx) {
+      STATE.shoppingList[idx]['Checked'] = !STATE.shoppingList[idx]['Checked'];
+      try {
+        const data = await apiPost('saveShoppingList', STATE.shoppingList);
+        applyState(data);
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function moveCheckedToFridge() {
+      const checked = STATE.shoppingList.filter(i => i['Checked']);
+      const remaining = STATE.shoppingList.filter(i => !i['Checked']);
+      checked.forEach(c => STATE.inventory.unshift({
+        'Source / Location': c['Supermarket Aisle'] === 'Spices & Herbs' ? 'Spices & Herbs' : 'Fridge (Use First)',
+        'Item': cleanSearchTerm(c['Item']) || c['Item'],
+        'Status': 'In Stock',
+        'Use By / Notes': 'Restocked from shop',
+        'Expiry Date': ''
+      }));
+      setStatus('Restocking...');
+      try {
+        await apiPost('saveInventory', STATE.inventory);
+        const data = await apiPost('saveShoppingList', remaining);
+        applyState(data);
+        setStatus('Restocked ✓');
+        render();
+      } catch (err) {
+        setStatus('Error: ' + err.message);
+      }
+    }
+
+    async function refreshPrices() {
+      setStatus('Checking Woolies & Coles specials...');
+      try {
+        const data = await apiPost('refreshSupermarketPrices', {});
+        applyState(data);
+        setStatus('Specials updated ✓');
+        render();
+      } catch (err) {
+        setStatus('Price Check Error: ' + err.message);
+      }
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
