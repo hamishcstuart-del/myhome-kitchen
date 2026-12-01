@@ -6,6 +6,7 @@
   <title>MyHome Kitchen</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 16px); }
@@ -13,42 +14,150 @@
 </head>
 <body class="bg-stone-50 text-stone-900 pb-24">
 
-  <header class="sticky top-0 z-20 bg-emerald-900 text-white shadow">
-    <div class="px-4 pt-4 pb-3 flex items-center justify-between">
-      <div>
-        <h1 class="text-lg font-bold tracking-tight">MyHome Kitchen</h1>
-        <p id="syncStatus" class="text-xs text-emerald-200">Connecting to Google Sheet...</p>
+  <!-- Auth Screen (Login / Signup) -->
+  <div id="authScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-stone-100">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-lg border border-stone-200 space-y-5">
+      <div class="text-center space-y-1">
+        <div class="text-3xl">🍳</div>
+        <h1 class="text-xl font-extrabold text-emerald-950 tracking-tight">MyHome Kitchen</h1>
+        <p class="text-xs text-stone-500">Shared household recipes, pantry &amp; price tracker</p>
       </div>
-      <button onclick="loadAll()" class="bg-emerald-800 active:bg-emerald-700 text-xs px-3 py-1.5 rounded-full font-medium">↻ Sync</button>
+
+      <div class="grid grid-cols-2 gap-1.5 bg-stone-100 p-1 rounded-xl text-xs font-semibold">
+        <button id="authTab-login" type="button" onclick="setAuthMode('login')" class="py-1.5 rounded-lg bg-white text-emerald-900 shadow-2xs">Sign In</button>
+        <button id="authTab-signup" type="button" onclick="setAuthMode('signup')" class="py-1.5 rounded-lg text-stone-600">Create Account</button>
+      </div>
+
+      <form onsubmit="submitAuth(event)" class="space-y-3 text-sm">
+        <div id="authNameWrap" class="hidden">
+          <label class="block text-xs font-semibold text-stone-500 mb-1">Display Name</label>
+          <input id="authName" type="text" placeholder="e.g. Hamish" class="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-stone-50 focus:outline-none focus:border-emerald-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-500 mb-1">Email</label>
+          <input id="authEmail" type="email" required placeholder="you@example.com" class="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-stone-50 focus:outline-none focus:border-emerald-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-500 mb-1">Password</label>
+          <input id="authPassword" type="password" required minlength="6" placeholder="At least 6 characters" class="w-full border border-stone-300 rounded-xl px-3 py-2.5 bg-stone-50 focus:outline-none focus:border-emerald-700" />
+        </div>
+        <p id="authError" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button id="authSubmitBtn" type="submit" class="w-full bg-emerald-900 text-white font-bold py-3 rounded-xl shadow active:scale-[0.99] transition">Sign In</button>
+      </form>
     </div>
-    <div id="loadingBarWrap" class="hidden bg-emerald-950/90 px-4 py-1.5 space-y-1 border-t border-emerald-800">
-      <div class="flex items-center justify-between text-[11px] text-emerald-100">
-        <span id="loadingBarText" class="truncate">Loading...</span>
-        <span id="loadingBarPct" class="font-bold ml-2 shrink-0"></span>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="hidden">
+    <header class="sticky top-0 z-20 bg-emerald-900 text-white shadow">
+      <div class="px-4 pt-4 pb-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 id="headerTitle" class="text-lg font-bold tracking-tight truncate">MyHome Kitchen</h1>
+          <p id="syncStatus" class="text-xs text-emerald-200 truncate">Loading your kitchen...</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="loadAll()" class="bg-emerald-800 active:bg-emerald-700 text-xs px-3 py-1.5 rounded-full font-medium">↻ Sync</button>
+          <button onclick="openSettingsModal()" class="bg-emerald-800 active:bg-emerald-700 text-xs px-2.5 py-1.5 rounded-full font-medium" title="Household & Settings">⚙️</button>
+        </div>
       </div>
-      <div class="w-full h-1.5 bg-emerald-800 rounded-full overflow-hidden">
-        <div id="loadingBarFill" class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: 15%"></div>
+      <div id="loadingBarWrap" class="hidden bg-emerald-950/90 px-4 py-1.5 space-y-1 border-t border-emerald-800">
+        <div class="flex items-center justify-between text-[11px] text-emerald-100">
+          <span id="loadingBarText" class="truncate">Loading...</span>
+          <span id="loadingBarPct" class="font-bold ml-2 shrink-0"></span>
+        </div>
+        <div class="w-full h-1.5 bg-emerald-800 rounded-full overflow-hidden">
+          <div id="loadingBarFill" class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: 15%"></div>
+        </div>
+      </div>
+    </header>
+
+    <main id="app" class="p-4 max-w-lg mx-auto space-y-4"></main>
+
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 safe-bottom">
+      <div class="max-w-lg mx-auto grid grid-cols-5 text-[11px] font-medium">
+        <button onclick="setTab('cookbook')" id="tab-cookbook" class="py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold">
+          <span class="text-lg">📖</span><span>Cookbook</span>
+        </button>
+        <button onclick="setTab('plan')" id="tab-plan" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+          <span class="text-lg">📅</span><span>Plan</span>
+        </button>
+        <button onclick="setTab('inventory')" id="tab-inventory" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+          <span class="text-lg">🌿</span><span>Pantry</span>
+        </button>
+        <button onclick="setTab('shop')" id="tab-shop" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+          <span class="text-lg">🛒</span><span>Shop</span>
+        </button>
+        <button onclick="setTab('community')" id="tab-community" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
+          <span class="text-lg">🌍</span><span>Community</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Household & Account Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs overflow-y-auto p-4">
+    <div class="bg-white w-full max-w-sm mx-auto my-8 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base text-stone-900">⚙️ Household &amp; Account</h3>
+        <button onclick="closeSettingsModal()" class="bg-stone-100 rounded-full w-7 h-7 flex items-center justify-center font-bold text-stone-600 text-xs">✕</button>
+      </div>
+
+      <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 text-xs space-y-0.5">
+        <p class="font-bold text-stone-900" id="setDisplayName"></p>
+        <p class="text-stone-500" id="setUserEmail"></p>
+      </div>
+
+      <div class="space-y-1.5 text-xs">
+        <label class="block font-semibold text-stone-500">Household Name</label>
+        <div class="flex gap-2">
+          <input id="setHouseholdName" type="text" class="flex-1 border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50" />
+          <button onclick="updateHouseholdName()" class="bg-emerald-800 text-white font-bold px-3 rounded-xl">Save</button>
+        </div>
+      </div>
+
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+        <p class="text-xs font-bold text-emerald-950">🔗 Share This Kitchen</p>
+        <p class="text-[11px] text-emerald-800">Give this code to a partner or family member so both logins share the exact same cookbook, pantry, plan &amp; shopping list:</p>
+        <div class="flex items-center justify-between bg-white border border-emerald-200 rounded-xl px-3 py-2">
+          <span id="setInviteCode" class="font-mono font-extrabold text-base tracking-widest text-emerald-950">------</span>
+          <button onclick="copyInviteCode()" class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-lg">Copy</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5 text-xs pt-1 border-t border-stone-100">
+        <label class="block font-semibold text-stone-500">Join Another Household</label>
+        <div class="flex gap-2">
+          <input id="joinCodeInput" type="text" maxlength="6" placeholder="6-CHAR CODE" class="flex-1 uppercase font-mono border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50" />
+          <button onclick="joinHouseholdByCode()" class="bg-stone-800 text-white font-bold px-3.5 rounded-xl">Join</button>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-stone-100">
+        <button onclick="migrateFromGoogleSheet()" class="w-full bg-amber-600 text-white font-bold py-2.5 rounded-xl text-xs">📥 Import Data from My Google Sheet</button>
+        <button onclick="signOut()" class="w-full bg-rose-50 text-rose-700 border border-rose-200 font-bold py-2.5 rounded-xl text-xs">Sign Out</button>
       </div>
     </div>
-  </header>
+  </div>
 
-  <script>
-    window.onerror = function(msg, src, line) {
-      var el = document.getElementById('syncStatus');
-      if (el) el.textContent = 'App Error (L' + line + '): ' + msg;
-    };
-  </script>
-
-  <main id="app" class="p-4 max-w-lg mx-auto space-y-4"></main>
-
+  <!-- Recipe Viewer Modal -->
   <div id="recipeModal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs overflow-y-auto">
     <div class="bg-white min-h-screen sm:min-h-0 sm:my-8 sm:max-w-lg sm:mx-auto sm:rounded-2xl p-5 space-y-4">
       <div class="flex justify-between items-start gap-3">
         <div>
           <span id="mCat" class="text-xs font-semibold uppercase tracking-wider text-emerald-700"></span>
           <h2 id="mTitle" class="text-xl font-bold text-stone-900 mt-0.5"></h2>
+          <p id="mAuthor" class="hidden text-xs text-stone-500 mt-0.5"></p>
         </div>
-        <button onclick="closeRecipe()" class="bg-stone-100 rounded-full w-8 h-8 flex items-center justify-center font-bold text-stone-600">✕</button>
+        <button onclick="closeRecipe()" class="bg-stone-100 rounded-full w-8 h-8 flex items-center justify-center font-bold text-stone-600 shrink-0">✕</button>
+      </div>
+
+      <div id="mOwnerActions" class="hidden flex items-center justify-between gap-2 text-xs">
+        <button id="mShareBtn" onclick="toggleActiveRecipePublic()" class="font-bold px-3 py-1.5 rounded-lg bg-stone-200 text-stone-700"></button>
+        <button onclick="deleteActiveRecipe()" class="font-bold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">🗑️ Delete</button>
+      </div>
+
+      <div id="mCommunityActions" class="hidden">
+        <button onclick="saveActiveCommunityRecipe()" class="w-full bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm">⬇️ Save Copy to My Cookbook</button>
       </div>
 
       <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
@@ -82,6 +191,7 @@
     </div>
   </div>
 
+  <!-- Price Book Modal -->
   <div id="priceModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-3.5 shadow-xl">
       <div class="flex justify-between items-center">
@@ -130,6 +240,7 @@
     </div>
   </div>
 
+  <!-- Barcode Scanner Modal -->
   <div id="barcodeModal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-xl">
       <div class="flex justify-between items-center">
@@ -159,14 +270,12 @@
         <button id="arTab-manual" onclick="setAddRecipeTab('manual')" class="py-1.5 rounded-lg text-stone-600">✍️ Manual</button>
       </div>
 
-      <!-- Tab 1: Website URL -->
       <div id="arPanel-url" class="space-y-2.5">
         <p class="text-xs text-stone-500">Paste any free recipe URL. Gemini will extract it, convert to Australian metric (g/mL/°C), and load it into the review form.</p>
         <input id="arUrlInput" type="url" placeholder="https://www.recipetineats.com/..." class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50" />
         <button onclick="runUrlImport()" class="w-full bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm">Extract Recipe from URL</button>
       </div>
 
-      <!-- Tab 2: Cookbook Photo -->
       <div id="arPanel-photo" class="hidden space-y-2.5">
         <p class="text-xs text-stone-500">Snap or upload a photo of a cookbook page. Gemini will read it, convert to metric, and load it into the review form.</p>
         <label class="block w-full text-center bg-emerald-800 text-white font-bold py-3 rounded-xl text-sm cursor-pointer">
@@ -175,7 +284,6 @@
         </label>
       </div>
 
-      <!-- Tab 3: Manual / Review Form -->
       <div id="arPanel-manual" class="hidden space-y-2.5 text-xs">
         <div>
           <label class="block font-semibold text-stone-500 mb-1">Recipe Name *</label>
@@ -235,27 +343,14 @@
           <label class="block font-semibold text-stone-500 mb-1">Storage (Fridge / Freezer)</label>
           <input id="arStorage" type="text" placeholder="Fridge 3 days; freezes well" class="w-full border border-stone-300 rounded-xl px-3 py-1.5 text-xs" />
         </div>
+        <label class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
+          <input id="arIsPublic" type="checkbox" class="accent-emerald-700" />
+          <span class="font-semibold text-emerald-950">🌍 Share publicly in the Community tab</span>
+        </label>
         <button onclick="submitNewRecipe()" class="w-full bg-emerald-900 text-white font-bold py-2.5 rounded-xl text-sm">Save Recipe to Cookbook</button>
       </div>
     </div>
   </div>
-  
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 safe-bottom">
-    <div class="max-w-lg mx-auto grid grid-cols-4 text-xs font-medium">
-      <button onclick="setTab('cookbook')" id="tab-cookbook" class="py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold">
-        <span class="text-lg">📖</span><span>Cookbook</span>
-      </button>
-      <button onclick="setTab('plan')" id="tab-plan" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
-        <span class="text-lg">📅</span><span>Plan</span>
-      </button>
-      <button onclick="setTab('inventory')" id="tab-inventory" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
-        <span class="text-lg">🌿</span><span>Pantry</span>
-      </button>
-      <button onclick="setTab('shop')" id="tab-shop" class="py-2.5 flex flex-col items-center gap-0.5 text-stone-500">
-        <span class="text-lg">🛒</span><span>Shop</span>
-      </button>
-    </div>
-  </nav>
 
   <!-- Receipt Bulk Upload Staging / Review Modal -->
   <div id="receiptModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs overflow-y-auto p-4">
@@ -294,11 +389,27 @@
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbzVuXDgVXdOjiQJ8BHcHcfdo8GVAwVv9agwr_At-LVbaTHLBePt-MBoj_yAiq8RhurgJA/exec';
+    window.onerror = function(msg, src, line) {
+      var el = document.getElementById('syncStatus');
+      if (el) el.textContent = 'App Error (L' + line + '): ' + msg;
+    };
 
-    let STATE = { recipes: [], weeklyPlan: [], inventory: [], shoppingList: [], priceBook: [] };
+    const SUPABASE_URL = 'https://fedmxmkrbgwlhygpkksi.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_z83PEhDYauk-VZoEsvNWcg_pPOPRUIy';
+    const WORKER_URL = 'https://script.google.com/macros/s/AKfycbzVuXDgVXdOjiQJ8BHcHcfdo8GVAwVv9agwr_At-LVbaTHLBePt-MBoj_yAiq8RhurgJA/exec';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let AUTH_MODE = 'login';
+    let USER = null;
+    let PROFILE = null;
+    let HOUSEHOLD = null;
+
+    let STATE = { recipes: [], weeklyPlan: [], inventory: [], shoppingList: [], priceBook: [], communityRecipes: [] };
     let CURRENT_TAB = 'cookbook';
     let SEARCH = '';
+    let COMMUNITY_SEARCH = '';
+    let COMMUNITY_CAT = 'All';
     let ZERO_WASTE_ONLY = false;
     let COOKBOOK_CAT = 'All';
     let PANTRY_FILTER = 'All';
@@ -334,10 +445,10 @@
     }
 
     function setStatus(msg) {
-      document.getElementById('syncStatus').textContent = msg;
+      const el = document.getElementById('syncStatus');
+      if (el) el.textContent = msg;
     }
 
-    // Loading bar: auto-appears after 1s for normal calls, or immediately for heavy multi-step jobs
     function startLoading(label, pct, immediate) {
       clearTimeout(LOADING_TIMER);
       const showFn = function() {
@@ -369,8 +480,8 @@
       }
     }
 
-    async function apiPost(action, payload) {
-      const res = await fetch(API_URL, {
+    async function workerPost(action, payload) {
+      const res = await fetch(WORKER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: action, payload: payload })
@@ -380,26 +491,246 @@
       return data;
     }
 
-    function applyState(raw) {
-      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      STATE = {
-        recipes: parsed.recipes || [],
-        weeklyPlan: parsed.weeklyPlan || [],
-        inventory: parsed.inventory || [],
-        shoppingList: parsed.shoppingList || [],
-        priceBook: parsed.priceBook || []
+    // ==================== AUTH & HOUSEHOLD ====================
+
+    function setAuthMode(mode) {
+      AUTH_MODE = mode;
+      document.getElementById('authNameWrap').classList.toggle('hidden', mode !== 'signup');
+      document.getElementById('authSubmitBtn').textContent = mode === 'signup' ? 'Create Account' : 'Sign In';
+      document.getElementById('authTab-login').className = mode === 'login'
+        ? 'py-1.5 rounded-lg bg-white text-emerald-900 shadow-2xs'
+        : 'py-1.5 rounded-lg text-stone-600';
+      document.getElementById('authTab-signup').className = mode === 'signup'
+        ? 'py-1.5 rounded-lg bg-white text-emerald-900 shadow-2xs'
+        : 'py-1.5 rounded-lg text-stone-600';
+      document.getElementById('authError').classList.add('hidden');
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const displayName = document.getElementById('authName').value.trim();
+      const errEl = document.getElementById('authError');
+      const btn = document.getElementById('authSubmitBtn');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = AUTH_MODE === 'signup' ? 'Creating account...' : 'Signing in...';
+
+      try {
+        if (AUTH_MODE === 'signup') {
+          const res = await sb.auth.signUp({
+            email: email,
+            password: password,
+            options: { data: { display_name: displayName || email.split('@')[0] } }
+          });
+          if (res.error) throw res.error;
+          if (!res.data.session) {
+            errEl.textContent = 'Check your email to confirm your account, then sign in.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          await onSignedIn(res.data.user);
+        } else {
+          const res = await sb.auth.signInWithPassword({ email: email, password: password });
+          if (res.error) throw res.error;
+          await onSignedIn(res.data.user);
+        }
+      } catch (err) {
+        errEl.textContent = err.message || 'Authentication failed.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = AUTH_MODE === 'signup' ? 'Create Account' : 'Sign In';
+      }
+    }
+
+    async function bootAuth() {
+      const { data } = await sb.auth.getSession();
+      if (data && data.session && data.session.user) {
+        await onSignedIn(data.session.user);
+      } else {
+        document.getElementById('authScreen').classList.remove('hidden');
+        document.getElementById('appShell').classList.add('hidden');
+      }
+    }
+
+    async function onSignedIn(user) {
+      USER = user;
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      setStatus('Loading your kitchen...');
+      await loadProfileAndHousehold();
+      await loadAll();
+    }
+
+    async function loadProfileAndHousehold() {
+      const { data: prof, error: pErr } = await sb.from('profiles').select('*').eq('id', USER.id).single();
+      if (pErr) throw pErr;
+      PROFILE = prof;
+
+      const { data: hh, error: hErr } = await sb.from('households').select('*').eq('id', prof.household_id).single();
+      if (hErr) throw hErr;
+      HOUSEHOLD = hh;
+      document.getElementById('headerTitle').textContent = hh.name || 'MyHome Kitchen';
+    }
+
+    function openSettingsModal() {
+      document.getElementById('setUserEmail').textContent = USER ? USER.email : '';
+      document.getElementById('setDisplayName').textContent = PROFILE ? PROFILE.display_name : '';
+      document.getElementById('setHouseholdName').value = HOUSEHOLD ? HOUSEHOLD.name : '';
+      document.getElementById('setInviteCode').textContent = HOUSEHOLD ? HOUSEHOLD.invite_code : '------';
+      document.getElementById('joinCodeInput').value = '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    async function updateHouseholdName() {
+      const newName = document.getElementById('setHouseholdName').value.trim();
+      if (!newName || !HOUSEHOLD) return;
+      const { error } = await sb.from('households').update({ name: newName }).eq('id', HOUSEHOLD.id);
+      if (error) { setStatus('Error: ' + error.message); return; }
+      HOUSEHOLD.name = newName;
+      document.getElementById('headerTitle').textContent = newName;
+      setStatus('Household renamed ✓');
+    }
+
+    function copyInviteCode() {
+      if (!HOUSEHOLD || !HOUSEHOLD.invite_code) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(HOUSEHOLD.invite_code);
+      setStatus('Invite code ' + HOUSEHOLD.invite_code + ' copied ✓');
+    }
+
+    async function joinHouseholdByCode() {
+      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+      if (!code) return;
+      startLoading('Joining household...', 45, true);
+      try {
+        const { data, error } = await sb.rpc('join_household', { p_invite_code: code });
+        if (error) throw error;
+        closeSettingsModal();
+        await loadProfileAndHousehold();
+        await loadAll();
+        setStatus('Joined ' + (data.name || 'household') + ' ✓');
+      } catch (err) {
+        setStatus('Join Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
+    }
+
+    async function signOut() {
+      await sb.auth.signOut();
+      USER = null; PROFILE = null; HOUSEHOLD = null;
+      closeSettingsModal();
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+    }
+
+    // ==================== SUPABASE DATA LAYER ====================
+
+    function dbToRecipe(r) {
+      return {
+        _id: r.id,
+        _household_id: r.household_id,
+        _is_public: Boolean(r.is_public),
+        _author_name: r.author_name || 'Kitchen Member',
+        _downloads: Number(r.downloads_count) || 0,
+        'Recipe Name': r.recipe_name || '',
+        'Category': r.category || 'Quick Weeknight Dinners',
+        'Prep/Cook Time': r.prep_cook_time || '',
+        'Base Servings': Number(r.base_servings) || 4,
+        'Key Ingredients': r.key_ingredients || '',
+        'Full Ingredients & Quantities': r.full_ingredients || '',
+        'Method': r.method || '',
+        'Tools & Equipment': r.tools_equipment || '',
+        'Dietary Tags': r.dietary_tags || '',
+        'Last Cooked': r.last_cooked || '',
+        'Veg Boost / Side Ideas': r.veg_boost || '',
+        'Storage (Fridge / Freezer)': r.storage || ''
       };
-      ensureDinnerDays();
+    }
+
+    function recipeToDb(r, isPublic) {
+      return {
+        household_id: HOUSEHOLD.id,
+        author_id: USER.id,
+        author_name: (PROFILE && PROFILE.display_name) || USER.email.split('@')[0],
+        recipe_name: String(r['Recipe Name'] || '').trim(),
+        category: String(r['Category'] || 'Quick Weeknight Dinners').trim(),
+        prep_cook_time: String(r['Prep/Cook Time'] || '').trim(),
+        base_servings: Number(r['Base Servings']) || 4,
+        key_ingredients: String(r['Key Ingredients'] || '').trim(),
+        full_ingredients: String(r['Full Ingredients & Quantities'] || '').trim(),
+        method: String(r['Method'] || '').trim(),
+        tools_equipment: String(r['Tools & Equipment'] || '').trim(),
+        dietary_tags: String(r['Dietary Tags'] || '').trim(),
+        last_cooked: String(r['Last Cooked'] || '').trim(),
+        veg_boost: String(r['Veg Boost / Side Ideas'] || '').trim(),
+        storage: String(r['Storage (Fridge / Freezer)'] || '').trim(),
+        is_public: Boolean(isPublic)
+      };
     }
 
     async function loadAll() {
-      setStatus('Syncing with Google Sheet...');
-      startLoading('Syncing recipes, pantry & prices...', 35, false);
+      if (!HOUSEHOLD) return;
+      setStatus('Syncing kitchen...');
+      startLoading('Syncing cookbook, pantry & community...', 35, false);
       try {
-        const res = await fetch(API_URL + '?api=data');
-        const data = await res.json();
-        if (data && data.error) throw new Error(data.error);
-        applyState(data);
+        const [recRes, planRes, invRes, shopRes, priceRes, commRes] = await Promise.all([
+          sb.from('recipes').select('*').eq('household_id', HOUSEHOLD.id).order('created_at', { ascending: false }),
+          sb.from('weekly_plan').select('*').eq('household_id', HOUSEHOLD.id).order('sort_order', { ascending: true }),
+          sb.from('inventory').select('*').eq('household_id', HOUSEHOLD.id).order('created_at', { ascending: false }),
+          sb.from('shopping_list').select('*').eq('household_id', HOUSEHOLD.id).order('created_at', { ascending: false }),
+          sb.from('price_book').select('*').eq('household_id', HOUSEHOLD.id).order('item', { ascending: true }),
+          sb.from('recipes').select('*').eq('is_public', true).order('downloads_count', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+        ]);
+
+        if (recRes.error) throw recRes.error;
+        if (planRes.error) throw planRes.error;
+        if (invRes.error) throw invRes.error;
+        if (shopRes.error) throw shopRes.error;
+        if (priceRes.error) throw priceRes.error;
+        if (commRes.error) throw commRes.error;
+
+        STATE.recipes = (recRes.data || []).map(dbToRecipe);
+        STATE.communityRecipes = (commRes.data || []).map(dbToRecipe);
+        STATE.weeklyPlan = (planRes.data || []).map(r => ({
+          'Day': r.day || '',
+          'Meal Type': r.meal_type || 'Dinner',
+          'Selected Recipe': r.selected_recipe || '',
+          'Servings Needed': Number(r.servings_needed) || 4,
+          'Notes': r.notes || ''
+        }));
+        STATE.inventory = (invRes.data || []).map(i => ({
+          'Source / Location': i.location || 'Fridge (Use First)',
+          'Item': i.item || '',
+          'Status': i.status || 'Use This Week',
+          'Use By / Notes': i.notes || '',
+          'Expiry Date': i.expiry_date || ''
+        }));
+        STATE.shoppingList = (shopRes.data || []).map(s => ({
+          'Supermarket Aisle': s.aisle || 'Groceries',
+          'Item': s.item || '',
+          'Total Quantity Needed': s.quantity_needed || '',
+          'Checked': Boolean(s.checked)
+        }));
+        STATE.priceBook = (priceRes.data || []).map(p => ({
+          'Item': p.item || '',
+          'Woolworths Price': p.woolworths_price !== null ? Number(p.woolworths_price) : '',
+          'Coles Price': p.coles_price !== null ? Number(p.coles_price) : '',
+          'Aldi Price': p.aldi_price !== null ? Number(p.aldi_price) : '',
+          'Other Cheaper Store': p.other_cheaper_store || '',
+          'Other Cheaper Price': p.other_cheaper_price !== null ? Number(p.other_cheaper_price) : '',
+          'Special / Notes': p.special_notes || '',
+          'Pack Size': p.pack_size || '',
+          'Last Updated': p.last_updated || ''
+        }));
+
+        ensureDinnerDays();
         setStatus('Synced • ' + STATE.recipes.length + ' recipes');
         render();
       } catch (err) {
@@ -407,6 +738,173 @@
       } finally {
         stopLoading();
       }
+    }
+
+    async function saveWeeklyPlanToDb() {
+      const del = await sb.from('weekly_plan').delete().eq('household_id', HOUSEHOLD.id);
+      if (del.error) throw del.error;
+      if (STATE.weeklyPlan.length > 0) {
+        const rows = STATE.weeklyPlan.map((r, idx) => ({
+          household_id: HOUSEHOLD.id,
+          day: r['Day'] || '',
+          meal_type: r['Meal Type'] || 'Dinner',
+          selected_recipe: r['Selected Recipe'] || '',
+          servings_needed: Number(r['Servings Needed']) || 4,
+          notes: r['Notes'] || '',
+          sort_order: idx
+        }));
+        const ins = await sb.from('weekly_plan').insert(rows);
+        if (ins.error) throw ins.error;
+      }
+    }
+
+    async function saveInventoryToDb() {
+      const del = await sb.from('inventory').delete().eq('household_id', HOUSEHOLD.id);
+      if (del.error) throw del.error;
+      if (STATE.inventory.length > 0) {
+        const rows = STATE.inventory.map(i => ({
+          household_id: HOUSEHOLD.id,
+          location: i['Source / Location'] || 'Fridge (Use First)',
+          item: String(i['Item'] || '').trim(),
+          status: i['Status'] || 'Use This Week',
+          notes: i['Use By / Notes'] || '',
+          expiry_date: i['Expiry Date'] || ''
+        })).filter(r => r.item);
+        if (rows.length > 0) {
+          const ins = await sb.from('inventory').insert(rows);
+          if (ins.error) throw ins.error;
+        }
+      }
+    }
+
+    async function saveShoppingListToDb() {
+      const del = await sb.from('shopping_list').delete().eq('household_id', HOUSEHOLD.id);
+      if (del.error) throw del.error;
+      if (STATE.shoppingList.length > 0) {
+        const rows = STATE.shoppingList.map(i => ({
+          household_id: HOUSEHOLD.id,
+          aisle: i['Supermarket Aisle'] || 'Groceries',
+          item: String(i['Item'] || '').trim(),
+          quantity_needed: i['Total Quantity Needed'] || '',
+          checked: Boolean(i['Checked'])
+        })).filter(r => r.item);
+        if (rows.length > 0) {
+          const ins = await sb.from('shopping_list').insert(rows);
+          if (ins.error) throw ins.error;
+        }
+      }
+    }
+
+    async function savePriceBookToDb() {
+      const del = await sb.from('price_book').delete().eq('household_id', HOUSEHOLD.id);
+      if (del.error) throw del.error;
+      const byItem = {};
+      STATE.priceBook.forEach(p => {
+        const key = canonicalizeItemName(p['Item']) || String(p['Item'] || '').trim().toLowerCase();
+        if (!key) return;
+        byItem[key] = {
+          household_id: HOUSEHOLD.id,
+          item: key,
+          woolworths_price: parsePrice(p['Woolworths Price']),
+          coles_price: parsePrice(p['Coles Price']),
+          aldi_price: parsePrice(p['Aldi Price']),
+          other_cheaper_store: String(p['Other Cheaper Store'] || '').trim(),
+          other_cheaper_price: parsePrice(p['Other Cheaper Price']),
+          special_notes: String(p['Special / Notes'] || '').trim(),
+          pack_size: String(p['Pack Size'] || '').trim(),
+          last_updated: String(p['Last Updated'] || '').trim()
+        };
+      });
+      const rows = Object.values(byItem);
+      if (rows.length > 0) {
+        const ins = await sb.from('price_book').insert(rows);
+        if (ins.error) throw ins.error;
+      }
+    }
+
+    async function migrateFromGoogleSheet() {
+      closeSettingsModal();
+      setStatus('Fetching data from Google Sheet...');
+      startLoading('Downloading recipes, pantry & prices from Sheet...', 20, true);
+      try {
+        const res = await fetch(WORKER_URL + '?api=data');
+        const sheet = await res.json();
+        if (sheet && sheet.error) throw new Error(sheet.error);
+
+        const existingNames = new Set(STATE.recipes.map(r => (r['Recipe Name'] || '').trim().toLowerCase()));
+        const newRecipes = (sheet.recipes || [])
+          .filter(r => r['Recipe Name'] && !existingNames.has(String(r['Recipe Name']).trim().toLowerCase()))
+          .map(r => recipeToDb(r, false));
+
+        if (newRecipes.length > 0) {
+          updateLoading('Importing ' + newRecipes.length + ' recipes...', 45);
+          for (let i = 0; i < newRecipes.length; i += 25) {
+            const ins = await sb.from('recipes').insert(newRecipes.slice(i, i + 25));
+            if (ins.error) throw ins.error;
+          }
+        }
+
+        updateLoading('Importing pantry & harvest items...', 65);
+        const invKeys = new Set(STATE.inventory.map(i => (i['Item'] || '').toLowerCase() + '|' + (i['Source / Location'] || '')));
+        (sheet.inventory || []).forEach(i => {
+          const k = (i['Item'] || '').toLowerCase() + '|' + (i['Source / Location'] || '');
+          if (i['Item'] && !invKeys.has(k)) {
+            STATE.inventory.push(i);
+            invKeys.add(k);
+          }
+        });
+        await saveInventoryToDb();
+
+        if ((sheet.weeklyPlan || []).some(r => r['Selected Recipe'])) {
+          STATE.weeklyPlan = sheet.weeklyPlan;
+          ensureDinnerDays();
+          await saveWeeklyPlanToDb();
+        }
+
+        updateLoading('Importing shopping list & price book...', 82);
+        const shopKeys = new Set(STATE.shoppingList.map(s => (s['Item'] || '').toLowerCase()));
+        (sheet.shoppingList || []).forEach(s => {
+          if (s['Item'] && !shopKeys.has(String(s['Item']).toLowerCase())) {
+            STATE.shoppingList.push(s);
+          }
+        });
+        await saveShoppingListToDb();
+
+        const pbMap = {};
+        (sheet.priceBook || []).forEach(p => {
+          const k = canonicalizeItemName(p['Item']);
+          if (k) pbMap[k] = Object.assign({}, p, { 'Item': k });
+        });
+        STATE.priceBook.forEach(p => {
+          const k = canonicalizeItemName(p['Item']);
+          if (k) pbMap[k] = Object.assign({}, p, { 'Item': k });
+        });
+        STATE.priceBook = Object.values(pbMap);
+        await savePriceBookToDb();
+
+        await loadAll();
+        setStatus('Migrated ' + newRecipes.length + ' recipes + pantry & prices ✓');
+      } catch (err) {
+        setStatus('Migration Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
+    }
+
+    // ==================== HELPERS ====================
+
+    function getBrisbaneToday() {
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+    }
+
+    function getLatestCatalogueReleaseDate() {
+      const todayStr = getBrisbaneToday();
+      const parts = todayStr.split('-').map(Number);
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      const dow = d.getDay();
+      const daysSinceWed = (dow >= 3) ? (dow - 3) : (dow + 4);
+      d.setDate(d.getDate() - daysSinceWed);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
 
     function ensureDinnerDays() {
@@ -458,8 +956,9 @@
 
     function setTab(tab) {
       CURRENT_TAB = tab;
-      ['cookbook', 'plan', 'inventory', 'shop'].forEach(t => {
+      ['cookbook', 'plan', 'inventory', 'shop', 'community'].forEach(t => {
         const el = document.getElementById('tab-' + t);
+        if (!el) return;
         el.className = t === tab
           ? 'py-2.5 flex flex-col items-center gap-0.5 text-emerald-800 font-bold'
           : 'py-2.5 flex flex-col items-center gap-0.5 text-stone-500';
@@ -596,8 +1095,8 @@
       if (multi) {
         let qty = parseFloat(multi[1]) * parseFloat(multi[2]);
         let unit = multi[3].toLowerCase();
-        if (unit === 'kg') { qty = qty * 1000; unit = 'g'; }
-        else if (unit === 'l') { qty = qty * 1000; unit = 'ml'; }
+        if (unit === 'kg') { qty *= 1000; unit = 'g'; }
+        else if (unit === 'l') { qty *= 1000; unit = 'ml'; }
         return { qty: qty, unit: unit, name: canonicalizeItemName(multi[4]) };
       }
 
@@ -607,17 +1106,17 @@
       let unit = (m[2] || '').toLowerCase();
       const name = canonicalizeItemName(m[3]);
 
-      if (unit === 'kg') { qty = qty * 1000; unit = 'g'; }
-      else if (unit === 'l') { qty = qty * 1000; unit = 'ml'; }
+      if (unit === 'kg') { qty *= 1000; unit = 'g'; }
+      else if (unit === 'l') { qty *= 1000; unit = 'ml'; }
       else if (unit === 'cup' || unit === 'cups') {
-        if (isLiquidName(name)) { qty = qty * 250; unit = 'ml'; }
-        else { qty = qty * 150; unit = 'g'; }
+        if (isLiquidName(name)) { qty *= 250; unit = 'ml'; }
+        else { qty *= 150; unit = 'g'; }
       } else if (unit === 'tbsp') {
-        if (isLiquidName(name)) { qty = qty * 20; unit = 'ml'; }
-        else { qty = qty * 15; unit = 'g'; }
+        if (isLiquidName(name)) { qty *= 20; unit = 'ml'; }
+        else { qty *= 15; unit = 'g'; }
       } else if (unit === 'tsp') {
-        if (isLiquidName(name)) { qty = qty * 5; unit = 'ml'; }
-        else { qty = qty * 5; unit = 'g'; }
+        if (isLiquidName(name)) { qty *= 5; unit = 'ml'; }
+        else { qty *= 5; unit = 'g'; }
       } else if (unit === 'x') { unit = ''; }
       else if (unit.endsWith('es') && unit !== 'slices') { unit = unit.slice(0, -2); }
       else if (unit.endsWith('s')) { unit = unit.slice(0, -1); }
@@ -630,9 +1129,7 @@
       const needed = parseQtyUnit(rawItem);
       const pack = parseQtyUnit(packSizeStr);
       if (needed.qty === null || pack.qty === null || pack.qty <= 0) return 1;
-      if (needed.unit === pack.unit) {
-        return Math.max(1, Math.ceil(needed.qty / pack.qty));
-      }
+      if (needed.unit === pack.unit) return Math.max(1, Math.ceil(needed.qty / pack.qty));
       return 1;
     }
 
@@ -654,7 +1151,10 @@
       if (CURRENT_TAB === 'plan') renderPlan(app);
       if (CURRENT_TAB === 'inventory') renderInventory(app);
       if (CURRENT_TAB === 'shop') renderShop(app);
+      if (CURRENT_TAB === 'community') renderCommunity(app);
     }
+
+    // ==================== COOKBOOK ====================
 
     function renderCookbook(app) {
       const q = SEARCH.toLowerCase();
@@ -687,17 +1187,27 @@
         return '<button onclick="COOKBOOK_CAT=\'' + c.id + '\'; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border shrink-0 ' + cls + '">' + c.label + '</button>';
       }).join('');
 
+      const emptyBanner = STATE.recipes.length === 0
+        ? '<div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-center space-y-2">'
+          + '<p class="text-sm font-bold text-amber-950">Your Cookbook is Empty</p>'
+          + '<p class="text-xs text-amber-800">Import your existing Google Sheet in one click, add a recipe, or browse the Community tab!</p>'
+          + '<button onclick="migrateFromGoogleSheet()" class="bg-amber-600 text-white text-xs font-bold px-4 py-2 rounded-xl">📥 Import My Google Sheet</button></div>'
+        : '<p class="text-xs text-stone-500 bg-white p-4 rounded-xl border border-dashed border-stone-300 text-center">No matching recipes found.</p>';
+
       const cardsHtml = filtered.length === 0
-        ? '<p class="text-xs text-stone-500 bg-white p-4 rounded-xl border border-dashed border-stone-300 text-center">No matching recipes found.</p>'
+        ? emptyBanner
         : filtered.map(r => {
             const zwBadge = matchesPriority(r)
               ? '<span class="text-[10px] bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full">🌱 Uses Stock</span>'
               : '';
+            const pubBadge = r._is_public
+              ? '<span class="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">🌍 Public</span>'
+              : '';
             const idx = STATE.recipes.indexOf(r);
-            return '<div onclick="openRecipeByIdx(' + idx + ')" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
+            return '<div onclick="openRecipeByIdx(' + idx + ', false)" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
               + '<div class="flex justify-between items-start gap-2">'
               + '<span class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">' + esc(r['Category']) + '</span>'
-              + zwBadge
+              + '<div class="flex items-center gap-1">' + pubBadge + zwBadge + '</div>'
               + '</div>'
               + '<h3 class="font-bold text-base text-stone-900 mt-0.5">' + esc(r['Recipe Name']) + '</h3>'
               + '<p class="text-xs text-stone-500 mt-1 line-clamp-1">' + esc(r['Key Ingredients']) + '</p>'
@@ -722,8 +1232,101 @@
         + '<div class="space-y-2.5">' + cardsHtml + '</div>';
     }
 
-    function openRecipeByIdx(idx) {
-      ACTIVE_RECIPE = STATE.recipes[idx];
+    // ==================== COMMUNITY TAB ====================
+
+    function renderCommunity(app) {
+      const q = COMMUNITY_SEARCH.toLowerCase();
+      const myNames = new Set(STATE.recipes.map(r => (r['Recipe Name'] || '').trim().toLowerCase()));
+
+      const filtered = STATE.communityRecipes.filter(r => {
+        const matchQ = !q ||
+          (r['Recipe Name'] || '').toLowerCase().includes(q) ||
+          (r['Key Ingredients'] || '').toLowerCase().includes(q) ||
+          (r._author_name || '').toLowerCase().includes(q);
+        let matchCat = true;
+        if (COMMUNITY_CAT === 'Pizza') matchCat = isPizzaRecipe(r);
+        else if (COMMUNITY_CAT === 'Dinners') matchCat = isDinnerRecipe(r) && !isPizzaRecipe(r);
+        else if (COMMUNITY_CAT === 'Bases') matchCat = isBaseRecipe(r);
+        else if (COMMUNITY_CAT === 'Snacks') matchCat = isSnackOrBakingRecipe(r);
+        return matchQ && matchCat;
+      });
+
+      const cats = [
+        { id: 'All', label: 'All' },
+        { id: 'Pizza', label: '🍕 Pizza' },
+        { id: 'Dinners', label: '🍽️ Dinners' },
+        { id: 'Bases', label: '🍲 Bases' },
+        { id: 'Snacks', label: '🍪 Snacks' }
+      ];
+      const catPills = cats.map(c => {
+        const cls = COMMUNITY_CAT === c.id
+          ? 'bg-emerald-800 text-white border-emerald-800'
+          : 'bg-white text-stone-600 border-stone-300';
+        return '<button onclick="COMMUNITY_CAT=\'' + c.id + '\'; render()" class="text-xs px-3 py-1.5 rounded-full font-semibold border shrink-0 ' + cls + '">' + c.label + '</button>';
+      }).join('');
+
+      const cardsHtml = filtered.length === 0
+        ? '<div class="bg-white rounded-2xl p-6 border border-dashed border-stone-300 text-center space-y-1.5">'
+          + '<p class="text-sm font-bold text-stone-700">No shared community recipes yet</p>'
+          + '<p class="text-xs text-stone-500">Open any recipe in your Cookbook and tap <strong>🔒 Private (Tap to Share in Community)</strong> to be the first!</p></div>'
+        : filtered.map(r => {
+            const idx = STATE.communityRecipes.indexOf(r);
+            const isMine = HOUSEHOLD && r._household_id === HOUSEHOLD.id;
+            const alreadySaved = myNames.has((r['Recipe Name'] || '').trim().toLowerCase());
+            const actionBtn = isMine
+              ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Yours</span>'
+              : (alreadySaved
+                  ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-600">✓ Saved</span>'
+                  : '<button onclick="event.stopPropagation(); saveCommunityRecipeByIdx(' + idx + ')" class="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-800 text-white active:bg-emerald-700">⬇️ Save</button>');
+
+            return '<div onclick="openRecipeByIdx(' + idx + ', true)" class="bg-white rounded-2xl p-4 border border-stone-200 shadow-2xs active:scale-[0.99] transition cursor-pointer">'
+              + '<div class="flex justify-between items-start gap-2">'
+              + '<div>'
+              + '<span class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">' + esc(r['Category']) + '</span>'
+              + '<h3 class="font-bold text-base text-stone-900 mt-0.5">' + esc(r['Recipe Name']) + '</h3>'
+              + '</div>'
+              + actionBtn
+              + '</div>'
+              + '<p class="text-xs text-stone-500 mt-1 line-clamp-1">' + esc(r['Key Ingredients']) + '</p>'
+              + '<div class="flex items-center justify-between text-[11px] text-stone-500 mt-2.5 pt-2 border-t border-stone-100">'
+              + '<span>👨‍🍳 ' + esc(r._author_name) + '</span>'
+              + '<div class="flex gap-3 font-medium"><span>⏱ ' + esc(r['Prep/Cook Time'] || '—') + '</span><span>⬇️ ' + r._downloads + '</span></div>'
+              + '</div></div>';
+          }).join('');
+
+      app.innerHTML = '<div class="space-y-2">'
+        + '<div class="flex items-center justify-between">'
+        + '<h2 class="font-bold text-base">🌍 Community Recipes</h2>'
+        + '<span class="text-xs text-stone-500">' + STATE.communityRecipes.length + ' shared</span></div>'
+        + '<input type="search" value="' + esc(COMMUNITY_SEARCH) + '" oninput="COMMUNITY_SEARCH=this.value; render()" placeholder="Search community recipes, ingredients, or chefs..." class="w-full bg-white border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm shadow-2xs focus:outline-none focus:border-emerald-700" />'
+        + '<div class="flex gap-1.5 overflow-x-auto pb-0.5">' + catPills + '</div></div>'
+        + '<div class="space-y-2.5">' + cardsHtml + '</div>';
+    }
+
+    async function saveCommunityRecipeByIdx(idx) {
+      const rec = STATE.communityRecipes[idx];
+      if (!rec) return;
+      setStatus('Saving to your cookbook...');
+      startLoading('Adding "' + rec['Recipe Name'] + '" to your Cookbook...', 50, false);
+      try {
+        const copyRow = recipeToDb(rec, false);
+        copyRow.author_name = rec._author_name;
+        const { data, error } = await sb.from('recipes').insert(copyRow).select().single();
+        if (error) throw error;
+        await sb.rpc('increment_recipe_downloads', { p_recipe_id: rec._id });
+        rec._downloads = (rec._downloads || 0) + 1;
+        STATE.recipes.unshift(dbToRecipe(data));
+        setStatus('Saved "' + rec['Recipe Name'] + '" to your Cookbook ✓');
+        render();
+      } catch (err) {
+        setStatus('Save Error: ' + err.message);
+      } finally {
+        stopLoading();
+      }
+    }
+
+    function openRecipeByIdx(idx, isCommunity) {
+      ACTIVE_RECIPE = isCommunity ? STATE.communityRecipes[idx] : STATE.recipes[idx];
       if (!ACTIVE_RECIPE) return;
       ACTIVE_SERVINGS = Number(ACTIVE_RECIPE['Base Servings']) || 4;
       document.getElementById('mCat').textContent = ACTIVE_RECIPE['Category'] || '';
@@ -731,8 +1334,66 @@
       document.getElementById('mTools').textContent = ACTIVE_RECIPE['Tools & Equipment'] || 'Standard kitchen tools';
       document.getElementById('mVeg').textContent = ACTIVE_RECIPE['Veg Boost / Side Ideas'] || '—';
       document.getElementById('mStorage').textContent = ACTIVE_RECIPE['Storage (Fridge / Freezer)'] || '—';
+
+      const isOwner = HOUSEHOLD && ACTIVE_RECIPE._household_id === HOUSEHOLD.id;
+      const authorEl = document.getElementById('mAuthor');
+      if (isCommunity) {
+        authorEl.textContent = 'Shared by ' + ACTIVE_RECIPE._author_name + ' • ⬇️ ' + ACTIVE_RECIPE._downloads + ' saves';
+        authorEl.classList.remove('hidden');
+      } else {
+        authorEl.classList.add('hidden');
+      }
+
+      document.getElementById('mOwnerActions').classList.toggle('hidden', !isOwner);
+      document.getElementById('mCommunityActions').classList.toggle('hidden', isOwner);
+      if (isOwner) updateShareBtnUI();
+
       renderModalBody();
       document.getElementById('recipeModal').classList.remove('hidden');
+    }
+
+    function updateShareBtnUI() {
+      const btn = document.getElementById('mShareBtn');
+      if (ACTIVE_RECIPE._is_public) {
+        btn.className = 'font-bold px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-900';
+        btn.textContent = '🌍 Shared in Community (Tap to make Private)';
+      } else {
+        btn.className = 'font-bold px-3 py-1.5 rounded-lg bg-stone-200 text-stone-700';
+        btn.textContent = '🔒 Private (Tap to Share in Community)';
+      }
+    }
+
+    async function toggleActiveRecipePublic() {
+      if (!ACTIVE_RECIPE || !ACTIVE_RECIPE._id) return;
+      const nextVal = !ACTIVE_RECIPE._is_public;
+      const authorName = (PROFILE && PROFILE.display_name) || USER.email.split('@')[0];
+      const { error } = await sb.from('recipes')
+        .update({ is_public: nextVal, author_name: authorName })
+        .eq('id', ACTIVE_RECIPE._id);
+      if (error) { setStatus('Share Error: ' + error.message); return; }
+      ACTIVE_RECIPE._is_public = nextVal;
+      updateShareBtnUI();
+      setStatus(nextVal ? 'Recipe shared to Community 🌍' : 'Recipe set to Private 🔒');
+      await loadAll();
+    }
+
+    async function deleteActiveRecipe() {
+      if (!ACTIVE_RECIPE || !ACTIVE_RECIPE._id) return;
+      if (!confirm('Delete "' + ACTIVE_RECIPE['Recipe Name'] + '" from your cookbook?')) return;
+      const { error } = await sb.from('recipes').delete().eq('id', ACTIVE_RECIPE._id);
+      if (error) { setStatus('Delete Error: ' + error.message); return; }
+      closeRecipe();
+      await loadAll();
+      setStatus('Recipe deleted ✓');
+    }
+
+    async function saveActiveCommunityRecipe() {
+      if (!ACTIVE_RECIPE) return;
+      const idx = STATE.communityRecipes.indexOf(ACTIVE_RECIPE);
+      if (idx >= 0) {
+        await saveCommunityRecipeByIdx(idx);
+        closeRecipe();
+      }
     }
 
     function stepServings(delta) {
@@ -769,6 +1430,8 @@
       document.getElementById('recipeModal').classList.add('hidden');
     }
 
+    // ==================== ADD / IMPORT RECIPE ====================
+
     function openAddRecipeModal() {
       ['arUrlInput', 'arName', 'arTime', 'arKeyIng', 'arFullIng', 'arMethod', 'arTools', 'arTags', 'arVeg', 'arStorage'].forEach(id => {
         const el = document.getElementById(id);
@@ -776,6 +1439,7 @@
       });
       document.getElementById('arServings').value = 4;
       document.getElementById('arCategory').value = 'Quick Weeknight Dinners';
+      document.getElementById('arIsPublic').checked = false;
       setAddRecipeTab('url');
       document.getElementById('addRecipeModal').classList.remove('hidden');
     }
@@ -817,7 +1481,7 @@
       setStatus('Extracting recipe from URL...');
       startLoading('Reading website & converting to metric...', 40, true);
       try {
-        const recipe = await apiPost('importRecipeFromUrl', { url: url });
+        const recipe = await workerPost('importRecipeFromUrl', { url: url });
         fillRecipeForm(recipe);
         setStatus('Recipe extracted — review & save ✓');
       } catch (err) {
@@ -836,7 +1500,7 @@
       reader.onload = async function() {
         try {
           const base64 = reader.result.split(',')[1];
-          const recipe = await apiPost('importRecipeFromPhoto', { base64: base64, mimeType: file.type });
+          const recipe = await workerPost('importRecipeFromPhoto', { base64: base64, mimeType: file.type });
           fillRecipeForm(recipe);
           setStatus('Cookbook photo read — review & save ✓');
         } catch (err) {
@@ -857,7 +1521,8 @@
         return;
       }
 
-      const payload = {
+      const isPublic = document.getElementById('arIsPublic').checked;
+      const row = recipeToDb({
         'Recipe Name': name,
         'Category': document.getElementById('arCategory').value,
         'Prep/Cook Time': document.getElementById('arTime').value.trim(),
@@ -869,14 +1534,17 @@
         'Dietary Tags': document.getElementById('arTags').value.trim(),
         'Veg Boost / Side Ideas': document.getElementById('arVeg').value.trim(),
         'Storage (Fridge / Freezer)': document.getElementById('arStorage').value.trim()
-      };
+      }, isPublic);
 
       closeAddRecipeModal();
-      setStatus('Saving recipe to Cookbook...');
-      startLoading('Saving recipe to Google Sheet...', 55, false);
+      setStatus('Saving recipe...');
+      startLoading('Saving recipe...', 55, false);
       try {
-        const data = await apiPost('addRecipe', payload);
-        applyState(data);
+        const { data, error } = await sb.from('recipes').insert(row).select().single();
+        if (error) throw error;
+        const recObj = dbToRecipe(data);
+        STATE.recipes.unshift(recObj);
+        if (isPublic) STATE.communityRecipes.unshift(recObj);
         setStatus('Added "' + name + '" ✓');
         render();
       } catch (err) {
@@ -885,6 +1553,8 @@
         stopLoading();
       }
     }
+
+    // ==================== WEEKLY PLAN ====================
 
     function buildOptions(list, selectedName, placeholder) {
       let html = '<option value="">' + placeholder + '</option>';
@@ -930,7 +1600,7 @@
               + '<span class="font-bold text-xs uppercase tracking-wide text-amber-800">Base #' + (i + 1) + '</span>'
               + '<div class="flex items-center gap-2 text-xs"><span>Batch/Srv:</span>'
               + '<input type="number" min="1" max="20" value="' + (row['Servings Needed'] || 4) + '" onchange="STATE.weeklyPlan[' + idx + '][\'Servings Needed\']=this.value; syncPlan()" class="w-12 border border-stone-300 rounded-lg px-1.5 py-1 text-center font-bold" />'
-              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50" title="Remove">✕</button>'
+              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50">✕</button>'
               + '</div></div>'
               + '<select onchange="STATE.weeklyPlan[' + idx + '][\'Selected Recipe\']=this.value; syncPlan()" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-amber-50/40">'
               + buildOptions(baseRecipes, row['Selected Recipe'], '— Select Base / Stock —')
@@ -947,7 +1617,7 @@
               + '<span class="font-bold text-xs uppercase tracking-wide text-stone-600">Bake / Snack #' + (i + 1) + '</span>'
               + '<div class="flex items-center gap-2 text-xs"><span>Servings:</span>'
               + '<input type="number" min="1" max="24" value="' + (row['Servings Needed'] || 8) + '" onchange="STATE.weeklyPlan[' + idx + '][\'Servings Needed\']=this.value; syncPlan()" class="w-12 border border-stone-300 rounded-lg px-1.5 py-1 text-center font-bold" />'
-              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50" title="Remove">✕</button>'
+              + '<button onclick="removePlanRow(' + idx + ')" class="text-rose-600 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50">✕</button>'
               + '</div></div>'
               + '<select onchange="STATE.weeklyPlan[' + idx + '][\'Selected Recipe\']=this.value; syncPlan()" class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-stone-50">'
               + buildOptions(snackRecipes, row['Selected Recipe'], '— Select Snack / Bake —')
@@ -1009,31 +1679,18 @@
 
       const scored = dinnersOnly.map(r => {
         const hay = ((r['Key Ingredients'] || '') + ' ' + (r['Full Ingredients & Quantities'] || '')).toLowerCase();
-        let score = 0;
-        let expHits = 0;
-        let stockHits = 0;
-
+        let score = 0, expHits = 0, stockHits = 0;
         expiringSoon.forEach(item => {
-          if (hay.includes(item.name)) {
-            score += item.urgent ? 15 : 10;
-            expHits++;
-          }
+          if (hay.includes(item.name)) { score += item.urgent ? 15 : 10; expHits++; }
         });
         inStockItems.forEach(name => {
-          if (hay.includes(name)) {
-            score += 2;
-            stockHits++;
-          }
+          if (hay.includes(name)) { score += 2; stockHits++; }
         });
-
         return { recipe: r, score: score, expHits: expHits, stockHits: stockHits };
       });
-
       scored.sort((a, b) => b.score - a.score);
 
-      let idx = 0;
-      let totalExpHits = 0;
-      let totalStockHits = 0;
+      let idx = 0, totalExpHits = 0, totalStockHits = 0;
       STATE.weeklyPlan.forEach(row => {
         if (row['Meal Type'] === 'Dinner' && scored[idx]) {
           row['Selected Recipe'] = scored[idx].recipe['Recipe Name'];
@@ -1045,31 +1702,21 @@
 
       render();
       setStatus('Saving Smart Pantry Plan...');
-      startLoading('Saving Smart Pantry Plan...', 50, false);
       try {
-        const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
-        applyState(data);
+        await saveWeeklyPlanToDb();
         setStatus('Smart Plan ready • ' + totalExpHits + ' expiring & ' + totalStockHits + ' pantry matches ✓');
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
-      } finally {
-        stopLoading();
       }
     }
 
     async function syncPlan() {
       setStatus('Saving plan...');
-      startLoading('Saving weekly plan...', 50, false);
       try {
-        const data = await apiPost('saveWeeklyPlan', STATE.weeklyPlan);
-        applyState(data);
+        await saveWeeklyPlanToDb();
         setStatus('Plan saved ✓');
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
-      } finally {
-        stopLoading();
       }
     }
 
@@ -1091,7 +1738,6 @@
 
         (rec['Full Ingredients & Quantities'] || '').split(/\n|;/).map(s => s.replace(/^[-•]\s*/, '').trim()).filter(Boolean).forEach(line => {
           if (shouldSkipStaple(line)) return;
-
           const scaled = scaleLine(line, ratio);
           const parsed = parseQtyUnit(scaled);
           if (!parsed.name) return;
@@ -1115,30 +1761,22 @@
             merged[key] = { qty: parsed.qty, unit: parsed.unit, displayName: parsed.name, labels: [label] };
             order.push(key);
           } else {
-            if (merged[key].qty !== null && parsed.qty !== null) {
-              merged[key].qty = merged[key].qty + parsed.qty;
-            }
-            if (merged[key].labels.indexOf(label) === -1) {
-              merged[key].labels.push(label);
-            }
+            if (merged[key].qty !== null && parsed.qty !== null) merged[key].qty += parsed.qty;
+            if (merged[key].labels.indexOf(label) === -1) merged[key].labels.push(label);
           }
         });
       });
 
-      const items = order.map(key => {
+      STATE.shoppingList = order.map(key => {
         const entry = merged[key];
         let itemText = entry.displayName;
         if (entry.qty !== null) {
           const roundedQty = Math.ceil(entry.qty);
-          if (entry.unit === 'jar') {
-            itemText = '1 jar ' + entry.displayName;
-          } else if (entry.unit) {
-            itemText = roundedQty + entry.unit + ' ' + entry.displayName;
-          } else {
+          if (entry.unit === 'jar') itemText = '1 jar ' + entry.displayName;
+          else if (entry.unit) itemText = roundedQty + entry.unit + ' ' + entry.displayName;
+          else {
             let nameOut = entry.displayName;
-            if (roundedQty > 1 && !nameOut.toLowerCase().endsWith('s')) {
-              nameOut = nameOut + 's';
-            }
+            if (roundedQty > 1 && !nameOut.toLowerCase().endsWith('s')) nameOut += 's';
             itemText = roundedQty + ' ' + nameOut;
           }
         }
@@ -1150,19 +1788,17 @@
         };
       }).concat(existingExtras);
 
-      setStatus('Building shopping list...');
-      startLoading('Saving merged shopping list...', 55, false);
+      setStatus('Saving shopping list...');
       try {
-        const data = await apiPost('saveShoppingList', items);
-        applyState(data);
+        await saveShoppingListToDb();
         setStatus('Shopping list ready ✓');
         setTab('shop');
       } catch (err) {
         setStatus('Error: ' + err.message);
-      } finally {
-        stopLoading();
       }
     }
+
+    // ==================== PANTRY / INVENTORY ====================
 
     function renderInventory(app) {
       const filters = ['All', 'Fridge (Use First)', 'Garden Harvest', 'Freezer Stash', 'Pantry Staples', 'Spices & Herbs'];
@@ -1210,7 +1846,7 @@
               + '</div>'
               + '<div class="flex items-center gap-1.5 shrink-0">'
               + '<button onclick="cycleStatus(' + idx + ')" class="text-[11px] font-bold px-2.5 py-1 rounded-full ' + statusCls + '">' + esc(item['Status']) + '</button>'
-              + '<button onclick="deleteInv(' + idx + ')" class="w-7 h-7 flex items-center justify-center rounded-full bg-stone-100 active:bg-rose-100 text-stone-500 hover:text-rose-600 text-xs" title="Delete item">🗑️</button>'
+              + '<button onclick="deleteInv(' + idx + ')" class="w-7 h-7 flex items-center justify-center rounded-full bg-stone-100 active:bg-rose-100 text-stone-500 hover:text-rose-600 text-xs">🗑️</button>'
               + '</div></div>'
               + '<div class="flex items-center justify-between pt-1 border-t border-stone-100 text-[11px] text-stone-500">'
               + '<span>Expiry Date:</span>'
@@ -1247,15 +1883,12 @@
       document.getElementById('barcodeModal').classList.remove('hidden');
       document.getElementById('manualBarcode').value = '';
       document.getElementById('barcodeStatus').textContent = 'Starting camera...';
-
       try {
         QR_SCANNER = new Html5Qrcode('barcodeReader');
         QR_SCANNER.start(
           { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 240, height: 120 } },
-          function(decodedText) {
-            handleBarcodeFound(decodedText);
-          },
+          function(decodedText) { handleBarcodeFound(decodedText); },
           function() {}
         ).then(function() {
           document.getElementById('barcodeStatus').textContent = 'Point camera at a Woolies/Coles/Aldi barcode...';
@@ -1289,7 +1922,7 @@
 
       startLoading('Looking up barcode ' + cleanCode + '...', 45, false);
       try {
-        const res = await apiPost('lookupBarcode', { barcode: cleanCode });
+        const res = await workerPost('lookupBarcode', { barcode: cleanCode });
         closeBarcodeScanner();
         if (res && res.found) {
           STATE.inventory.unshift({
@@ -1299,11 +1932,11 @@
             'Use By / Notes': res.quantity ? ('Scanned • ' + res.quantity) : 'Scanned via barcode',
             'Expiry Date': ''
           });
-          setStatus('Added: ' + res.item + ' ✓');
           render();
-          syncInv(true);
+          await syncInv();
+          setStatus('Added: ' + res.item + ' ✓');
         } else {
-          setStatus('Barcode ' + cleanCode + ' not in Open Food Facts — type item name below');
+          setStatus('Barcode ' + cleanCode + ' not found — type item name below');
           const inp = document.getElementById('newInvItem');
           if (inp) inp.focus();
         }
@@ -1328,19 +1961,19 @@
         'Expiry Date': exp || ''
       });
       render();
-      syncInv(true);
+      syncInv();
     }
 
     function deleteInv(idx) {
       STATE.inventory.splice(idx, 1);
       render();
-      syncInv(true);
+      syncInv();
     }
 
     function updateInvExpiry(idx, val) {
       STATE.inventory[idx]['Expiry Date'] = val;
       render();
-      syncInv(true);
+      syncInv();
     }
 
     function cycleStatus(idx) {
@@ -1348,21 +1981,16 @@
       const cur = order.indexOf(STATE.inventory[idx]['Status']);
       STATE.inventory[idx]['Status'] = order[(cur + 1) % order.length];
       render();
-      syncInv(true);
+      syncInv();
     }
 
-    async function syncInv(silent) {
+    async function syncInv() {
       setStatus('Saving pantry...');
-      if (!silent) startLoading('Syncing pantry to Google Sheet...', 50, false);
       try {
-        const data = await apiPost('saveInventory', STATE.inventory);
-        applyState(data);
+        await saveInventoryToDb();
         setStatus('Pantry synced ✓');
-        if (!silent) render();
       } catch (err) {
         setStatus('Error: ' + err.message);
-      } finally {
-        if (!silent) stopLoading();
       }
     }
 
@@ -1375,9 +2003,19 @@
       reader.onload = async function() {
         try {
           const base64 = reader.result.split(',')[1];
-          const data = await apiPost('scanFridgePhoto', { base64: base64, mimeType: file.type });
-          applyState(data);
-          setStatus('Photo items added ✓');
+          const res = await workerPost('scanFridgeItems', { base64: base64, mimeType: file.type });
+          const detected = (res && Array.isArray(res.items)) ? res.items : [];
+          detected.forEach(d => {
+            STATE.inventory.unshift({
+              'Source / Location': d.source || 'Fridge (Use First)',
+              'Item': d.item,
+              'Status': d.status || 'Use This Week',
+              'Use By / Notes': d.notes || 'Added via camera scan',
+              'Expiry Date': d.expiry || ''
+            });
+          });
+          await saveInventoryToDb();
+          setStatus('Added ' + detected.length + ' photo items ✓');
           render();
         } catch (err) {
           setStatus('Scan error: ' + err.message);
@@ -1408,7 +2046,7 @@
       reader.onload = async function() {
         try {
           const base64 = reader.result.split(',')[1];
-          const res = await apiPost('scanReceiptPhoto', { base64: base64, mimeType: mimeType });
+          const res = await workerPost('scanReceiptPhoto', { base64: base64, mimeType: mimeType });
           const rawStore = String((res && res.store) || '').trim();
           let mappedStore = 'Other';
           if (/wool/i.test(rawStore)) mappedStore = 'Woolworths';
@@ -1481,21 +2119,16 @@
 
     async function confirmReceiptUpload() {
       const chosen = RECEIPT_DRAFT.items.filter(it => it.selected && it.item.trim());
-      if (chosen.length === 0) {
-        closeReceiptModal();
-        return;
-      }
+      if (chosen.length === 0) { closeReceiptModal(); return; }
 
       const updatePrices = document.getElementById('rcSyncPrices').checked;
       const store = document.getElementById('rcStore').value;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getBrisbaneToday();
       let priceBookChanged = false;
 
       chosen.slice().reverse().forEach(it => {
         const d = daysUntilExpiry(it.expiry);
-        const status = (it.location === 'Fridge (Use First)' || (d !== null && d <= 7))
-          ? 'Use This Week'
-          : 'In Stock';
+        const status = (it.location === 'Fridge (Use First)' || (d !== null && d <= 7)) ? 'Use This Week' : 'In Stock';
         const noteParts = ['Receipt (' + store + ')'];
         if (it.packSize) noteParts.push(it.packSize);
         if (it.notes) noteParts.push(it.notes);
@@ -1513,15 +2146,8 @@
           if (cleanName) {
             let pIdx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === cleanName);
             let entry = pIdx >= 0 ? Object.assign({}, STATE.priceBook[pIdx]) : {
-              'Item': cleanName,
-              'Woolworths Price': '',
-              'Coles Price': '',
-              'Special / Notes': '',
-              'Last Updated': today,
-              'Pack Size': '',
-              'Aldi Price': '',
-              'Other Cheaper Store': '',
-              'Other Cheaper Price': ''
+              'Item': cleanName, 'Woolworths Price': '', 'Coles Price': '', 'Special / Notes': '',
+              'Last Updated': today, 'Pack Size': '', 'Aldi Price': '', 'Other Cheaper Store': '', 'Other Cheaper Price': ''
             };
 
             if (store === 'Woolworths') entry['Woolworths Price'] = it.price;
@@ -1546,11 +2172,8 @@
       setStatus('Saving ' + chosen.length + ' receipt items...');
       startLoading('Saving items to Pantry' + (priceBookChanged ? ' & Price Book...' : '...'), 55, true);
       try {
-        let latestData = await apiPost('saveInventory', STATE.inventory);
-        if (priceBookChanged) {
-          latestData = await apiPost('savePriceBook', STATE.priceBook);
-        }
-        applyState(latestData);
+        await saveInventoryToDb();
+        if (priceBookChanged) await savePriceBookToDb();
         setStatus('Added ' + chosen.length + ' items from receipt ✓');
         render();
       } catch (err) {
@@ -1560,12 +2183,10 @@
       }
     }
 
+    // ==================== SHOPPING LIST & PRICE BOOK ====================
+
     function renderShop(app) {
-      let wooliesTotal = 0;
-      let colesTotal = 0;
-      let aldiTotal = 0;
-      let bestMixTotal = 0;
-      let pricedCount = 0;
+      let wooliesTotal = 0, colesTotal = 0, aldiTotal = 0, bestMixTotal = 0, pricedCount = 0;
 
       STATE.shoppingList.forEach(item => {
         const p = findPriceEntry(item['Item']);
@@ -1655,9 +2276,7 @@
               if (p['Special / Notes']) {
                 chips += '<span class="text-amber-800 font-medium">★ ' + esc(p['Special / Notes']) + '</span>';
               }
-              if (chips) {
-                priceRow = '<div class="flex items-center gap-1.5 flex-wrap pl-7 text-[11px]">' + chips + '</div>';
-              }
+              if (chips) priceRow = '<div class="flex items-center gap-1.5 flex-wrap pl-7 text-[11px]">' + chips + '</div>';
             }
 
             const checkedAttr = item['Checked'] ? ' checked' : '';
@@ -1671,11 +2290,11 @@
               + '<p class="text-[11px] text-stone-400">' + esc(item['Total Quantity Needed']) + '</p>'
               + '</div>'
               + '<div class="flex items-center gap-1 shrink-0">'
-              + '<a href="' + wUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800" title="Woolworths">🟢W</a>'
-              + '<a href="' + cUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-800" title="Coles">🔴C</a>'
-              + '<a href="' + aUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[10px] font-bold text-sky-800" title="Aldi">🔵A</a>'
-              + '<button onclick="openPriceModal(' + idx + ')" class="px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-bold text-stone-700" title="Log Price">$</button>'
-              + '<button onclick="deleteShopItem(' + idx + ')" class="px-1.5 py-1 rounded-lg bg-stone-100 text-[11px] text-stone-500 hover:text-rose-600" title="Remove">🗑️</button>'
+              + '<a href="' + wUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">🟢W</a>'
+              + '<a href="' + cUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-800">🔴C</a>'
+              + '<a href="' + aUrl + '" target="_blank" rel="noopener" class="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[10px] font-bold text-sky-800">🔵A</a>'
+              + '<button onclick="openPriceModal(' + idx + ')" class="px-2 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] font-bold text-stone-700">$</button>'
+              + '<button onclick="deleteShopItem(' + idx + ')" class="px-1.5 py-1 rounded-lg bg-stone-100 text-[11px] text-stone-500 hover:text-rose-600">🗑️</button>'
               + '</div></div>'
               + priceRow + '</div>';
           }).join('');
@@ -1717,27 +2336,15 @@
         'Checked': false
       });
       render();
-      setStatus('Saving item...');
-      try {
-        const data = await apiPost('saveShoppingList', STATE.shoppingList);
-        applyState(data);
-        setStatus('Item added ✓');
-      } catch (err) {
-        setStatus('Error: ' + err.message);
-      }
+      try { await saveShoppingListToDb(); setStatus('Item added ✓'); }
+      catch (err) { setStatus('Error: ' + err.message); }
     }
 
     async function deleteShopItem(idx) {
       STATE.shoppingList.splice(idx, 1);
       render();
-      setStatus('Removing item...');
-      try {
-        const data = await apiPost('saveShoppingList', STATE.shoppingList);
-        applyState(data);
-        setStatus('Item removed ✓');
-      } catch (err) {
-        setStatus('Error: ' + err.message);
-      }
+      try { await saveShoppingListToDb(); setStatus('Item removed ✓'); }
+      catch (err) { setStatus('Error: ' + err.message); }
     }
 
     function openPriceModal(shopIdx) {
@@ -1764,53 +2371,33 @@
     async function savePriceEntry() {
       const name = document.getElementById('pmItem').value.trim();
       if (!name) return;
-      const packVal = document.getElementById('pmPack').value.trim();
-      const wVal = document.getElementById('pmWoolies').value;
-      const cVal = document.getElementById('pmColes').value;
-      const aVal = document.getElementById('pmAldi').value;
-      const oStore = document.getElementById('pmOtherStore').value.trim();
-      const oPrice = document.getElementById('pmOtherPrice').value;
-      const notes = document.getElementById('pmNotes').value.trim();
-
-      const idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === canonicalizeItemName(name));
+      const cleanName = canonicalizeItemName(name) || name;
+      const idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === cleanName);
       const entry = {
-        'Item': canonicalizeItemName(name) || name,
-        'Woolworths Price': wVal !== '' ? Number(wVal) : '',
-        'Coles Price': cVal !== '' ? Number(cVal) : '',
-        'Special / Notes': notes,
-        'Pack Size': packVal,
-        'Aldi Price': aVal !== '' ? Number(aVal) : '',
-        'Other Cheaper Store': oStore,
-        'Other Cheaper Price': oPrice !== '' ? Number(oPrice) : ''
+        'Item': cleanName,
+        'Woolworths Price': document.getElementById('pmWoolies').value !== '' ? Number(document.getElementById('pmWoolies').value) : '',
+        'Coles Price': document.getElementById('pmColes').value !== '' ? Number(document.getElementById('pmColes').value) : '',
+        'Aldi Price': document.getElementById('pmAldi').value !== '' ? Number(document.getElementById('pmAldi').value) : '',
+        'Other Cheaper Store': document.getElementById('pmOtherStore').value.trim(),
+        'Other Cheaper Price': document.getElementById('pmOtherPrice').value !== '' ? Number(document.getElementById('pmOtherPrice').value) : '',
+        'Special / Notes': document.getElementById('pmNotes').value.trim(),
+        'Pack Size': document.getElementById('pmPack').value.trim(),
+        'Last Updated': getBrisbaneToday()
       };
       if (idx >= 0) STATE.priceBook[idx] = entry;
       else STATE.priceBook.unshift(entry);
 
       closePriceModal();
       render();
-      setStatus('Saving price...');
-      startLoading('Saving to Price Book...', 50, false);
-      try {
-        const data = await apiPost('savePriceBook', STATE.priceBook);
-        applyState(data);
-        setStatus('Price Book saved ✓');
-        render();
-      } catch (err) {
-        setStatus('Error: ' + err.message);
-      } finally {
-        stopLoading();
-      }
+      try { await savePriceBookToDb(); setStatus('Price Book saved ✓'); }
+      catch (err) { setStatus('Error: ' + err.message); }
     }
 
     async function toggleShop(idx) {
       STATE.shoppingList[idx]['Checked'] = !STATE.shoppingList[idx]['Checked'];
       render();
-      try {
-        const data = await apiPost('saveShoppingList', STATE.shoppingList);
-        applyState(data);
-      } catch (err) {
-        setStatus('Error: ' + err.message);
-      }
+      try { await saveShoppingListToDb(); }
+      catch (err) { setStatus('Error: ' + err.message); }
     }
 
     async function moveCheckedToFridge() {
@@ -1828,37 +2415,138 @@
       STATE.shoppingList = remaining;
       render();
       setStatus('Restocking...');
-      startLoading('Moving checked items to Pantry...', 50, false);
       try {
-        await apiPost('saveInventory', STATE.inventory);
-        const data = await apiPost('saveShoppingList', remaining);
-        applyState(data);
+        await saveInventoryToDb();
+        await saveShoppingListToDb();
         setStatus('Restocked ' + checked.length + ' items ✓');
-        render();
       } catch (err) {
         setStatus('Error: ' + err.message);
-      } finally {
-        stopLoading();
       }
     }
 
+    function mergeRetailerResults(store, results, today) {
+      (results || []).forEach(r => {
+        const name = canonicalizeItemName(r.item);
+        if (!name) return;
+        let idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === name);
+        let entry = idx >= 0 ? Object.assign({}, STATE.priceBook[idx]) : {
+          'Item': name, 'Woolworths Price': '', 'Coles Price': '', 'Aldi Price': '',
+          'Other Cheaper Store': '', 'Other Cheaper Price': '', 'Special / Notes': '',
+          'Pack Size': '', 'Last Updated': ''
+        };
+
+        if (store === 'woolworths') {
+          if (typeof r.price === 'number') entry['Woolworths Price'] = r.price;
+        } else if (store === 'coles') {
+          if (typeof r.price === 'number') entry['Coles Price'] = r.price;
+        } else {
+          if (typeof r.price === 'number') entry['Aldi Price'] = r.price;
+          if (r.otherStore && typeof r.otherPrice === 'number') {
+            const w = parsePrice(entry['Woolworths Price']);
+            const c = parsePrice(entry['Coles Price']);
+            const a = parsePrice(entry['Aldi Price']);
+            const bestMain = Math.min(w !== null ? w : 99999, c !== null ? c : 99999, a !== null ? a : 99999);
+            if (r.otherPrice < bestMain) {
+              entry['Other Cheaper Store'] = String(r.otherStore).trim();
+              entry['Other Cheaper Price'] = r.otherPrice;
+            } else {
+              entry['Other Cheaper Store'] = '';
+              entry['Other Cheaper Price'] = '';
+            }
+          }
+          entry['Last Updated'] = today;
+        }
+
+        if (r.packSize && !entry['Pack Size']) entry['Pack Size'] = r.packSize;
+        if (r.notes) {
+          const curNotes = String(entry['Special / Notes'] || '').trim();
+          if (!curNotes) entry['Special / Notes'] = r.notes;
+          else if (!curNotes.toLowerCase().includes(String(r.notes).toLowerCase())) {
+            entry['Special / Notes'] = curNotes + ' • ' + r.notes;
+          }
+        }
+
+        if (idx >= 0) STATE.priceBook[idx] = entry;
+        else STATE.priceBook.push(entry);
+      });
+    }
+
     async function refreshPrices(force) {
+      const latestWed = getLatestCatalogueReleaseDate();
+      const today = getBrisbaneToday();
+
+      const itemSet = {};
+      STATE.shoppingList.forEach(s => {
+        const clean = cleanSearchTerm(s['Item']);
+        if (clean) itemSet[clean] = clean;
+      });
+      STATE.priceBook.forEach(p => {
+        const clean = canonicalizeItemName(p['Item']);
+        if (clean) itemSet[clean] = clean;
+      });
+      const allItems = Object.values(itemSet);
+      if (allItems.length === 0) {
+        setStatus('Add items to your shopping list first.');
+        return;
+      }
+
+      const pickToQuery = function(store) {
+        const toQuery = [];
+        let skipped = 0;
+        allItems.forEach(name => {
+          const existing = STATE.priceBook.find(p => canonicalizeItemName(p['Item']) === name);
+          const updated = existing ? String(existing['Last Updated'] || '').trim() : '';
+          const isFresh = updated && updated >= latestWed;
+          let hasStore = false;
+          if (existing) {
+            if (store === 'woolworths') hasStore = parsePrice(existing['Woolworths Price']) !== null;
+            else if (store === 'coles') hasStore = parsePrice(existing['Coles Price']) !== null;
+            else if (store === 'aldi') hasStore = parsePrice(existing['Aldi Price']) !== null;
+          }
+          if (!force && isFresh && hasStore) skipped++;
+          else toQuery.push(name);
+        });
+        return { toQuery: toQuery, skipped: skipped };
+      };
+
       setStatus(force ? 'Force-refreshing all stores...' : 'Checking since Wed catalogue release...');
       startLoading('Checking prices at Woolworths...', 15, true);
+
       try {
-        const wRes = await apiPost('refreshRetailerPrices', { retailer: 'woolworths', force: Boolean(force) });
-        if (wRes && wRes.data) { applyState(wRes.data); render(); }
+        const wPlan = pickToQuery('woolworths');
+        if (wPlan.toQuery.length > 0) {
+          const wRes = await workerPost('fetchRetailerPrices', { retailer: 'woolworths', items: wPlan.toQuery });
+          mergeRetailerResults('woolworths', wRes.results, today);
+          render();
+        }
 
         updateLoading('Checking prices at Coles...', 48);
-        const cRes = await apiPost('refreshRetailerPrices', { retailer: 'coles', force: Boolean(force) });
-        if (cRes && cRes.data) { applyState(cRes.data); render(); }
+        const cPlan = pickToQuery('coles');
+        if (cPlan.toQuery.length > 0) {
+          const cRes = await workerPost('fetchRetailerPrices', { retailer: 'coles', items: cPlan.toQuery });
+          mergeRetailerResults('coles', cRes.results, today);
+          render();
+        }
 
         updateLoading('Checking prices at Aldi & other retailers...', 78);
-        const aRes = await apiPost('refreshRetailerPrices', { retailer: 'aldi', force: Boolean(force) });
-        if (aRes && aRes.data) { applyState(aRes.data); render(); }
+        const aPlan = pickToQuery('aldi');
+        if (aPlan.toQuery.length > 0) {
+          const aRes = await workerPost('fetchRetailerPrices', { retailer: 'aldi', items: aPlan.toQuery });
+          mergeRetailerResults('aldi', aRes.results, today);
+          aPlan.toQuery.forEach(name => {
+            const idx = STATE.priceBook.findIndex(p => canonicalizeItemName(p['Item']) === name);
+            if (idx >= 0) STATE.priceBook[idx]['Last Updated'] = today;
+          });
+        }
 
-        const checked = Math.max(wRes.checkedCount || 0, cRes.checkedCount || 0, aRes.checkedCount || 0);
-        const skipped = Math.min(wRes.skippedCount || 0, cRes.skippedCount || 0, aRes.skippedCount || 0);
+        const checked = Math.max(wPlan.toQuery.length, cPlan.toQuery.length, aPlan.toQuery.length);
+        const skipped = Math.min(wPlan.skipped, cPlan.skipped, aPlan.skipped);
+
+        if (checked > 0) {
+          updateLoading('Saving prices to Price Book...', 92);
+          await savePriceBookToDb();
+          render();
+        }
         setStatus(checked > 0 ? ('Updated ' + checked + ' items (' + skipped + ' cached) ✓') : ('All ' + skipped + ' items already up to date ✓'));
       } catch (err) {
         setStatus('Price Check Error: ' + err.message);
@@ -1867,7 +2555,7 @@
       }
     }
 
-    loadAll();
+    bootAuth();
   </script>
 </body>
 </html>
