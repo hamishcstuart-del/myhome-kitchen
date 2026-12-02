@@ -560,19 +560,21 @@
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       setStatus('Loading your kitchen...');
-      await loadProfileAndHousehold();
-      await loadAll();
+      try {
+        await loadProfileAndHousehold();
+        await loadAll();
+      } catch (err) {
+        setStatus('Kitchen Setup Error: ' + (err.message || err));
+      }
     }
 
     async function loadProfileAndHousehold() {
-      const { data: prof, error: pErr } = await sb.from('profiles').select('*').eq('id', USER.id).single();
-      if (pErr) throw pErr;
-      PROFILE = prof;
-
-      const { data: hh, error: hErr } = await sb.from('households').select('*').eq('id', prof.household_id).single();
-      if (hErr) throw hErr;
-      HOUSEHOLD = hh;
-      document.getElementById('headerTitle').textContent = hh.name || 'MyHome Kitchen';
+      const { data, error } = await sb.rpc('get_or_create_my_kitchen');
+      if (error) throw error;
+      if (!data || !data.household) throw new Error('Could not initialize household.');
+      PROFILE = data.profile;
+      HOUSEHOLD = data.household;
+      document.getElementById('headerTitle').textContent = HOUSEHOLD.name || 'MyHome Kitchen';
     }
 
     function openSettingsModal() {
