@@ -352,21 +352,29 @@ function renderRecipesView(app) {
           + '</div></div></div>';
       }).join('') + '</div>';
 
+ const communityBarProminent = UI.recipeScope === 'community'
+    ? '<div class="p-2.5 rounded-xl border flex items-center gap-1.5 overflow-x-auto no-scrollbar" style="background:var(--structure-soft); border-color:#C8DDD1;">'
+      + '<button onclick="RECIPE_UI.communityFridgeMatch=!RECIPE_UI.communityFridgeMatch;renderApp()" class="mh-pill px-3 py-1 text-[11px] ' + (RECIPE_UI.communityFridgeMatch ? 'is-accent' : '') + '">🌿 Match My Fridge</button>'
+      + [0, 4, 5].map(function(stars) {
+        const act = RECIPE_UI.communityMinRating === stars ? 'is-active' : '';
+        return '<button onclick="RECIPE_UI.communityMinRating=' + stars + ';renderApp()" class="mh-pill px-3 py-1 text-[11px] ' + act + '">' + (stars === 0 ? 'Any Rating' : stars + '★+') + '</button>';
+      }).join('') + '</div>'
+    : '';
+
   app.innerHTML = shelfHtml
     + '<div class="space-y-2.5">'
-    + '<div class="flex items-center gap-2">'
+    + '<div class="flex items-center justify-between gap-2">'
     + '<div class="grid grid-cols-2 p-0.5 rounded-full border bg-white text-xs font-semibold shrink-0" style="border-color:var(--border-subtle);">'
     + '<button onclick="UI.recipeScope=\'mine\';renderApp()" class="px-3 py-1 rounded-full ' + (UI.recipeScope === 'mine' ? 'text-white' : '') + '" style="' + (UI.recipeScope === 'mine' ? 'background:var(--structure);' : 'color:var(--ink-muted);') + '">My Recipes</button>'
     + '<button onclick="UI.recipeScope=\'community\';renderApp()" class="px-3 py-1 rounded-full ' + (UI.recipeScope === 'community' ? 'text-white' : '') + '" style="' + (UI.recipeScope === 'community' ? 'background:var(--structure);' : 'color:var(--ink-muted);') + '">Community</button></div>'
-    + '<input type="search" value="' + esc(UI.recipeSearch) + '" oninput="UI.recipeSearch=this.value;renderApp()" placeholder="Search recipes or ingredients..." class="mh-input flex-1 px-3 py-2 text-xs min-w-0" />'
-    + '<button onclick="openAddRecipeModal()" class="mh-btn-cta px-3 py-2 text-xs shrink-0">+ Add</button>'
-    + '</div>'
-    + '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">'
-    + tier1Bar
+    + '<div class="flex items-center gap-1.5 shrink-0">'
     + '<button onclick="RECIPE_UI.advOpen=!RECIPE_UI.advOpen;renderApp()" class="mh-pill px-3 py-1.5 text-xs ' + (RECIPE_UI.advOpen || advCount > 0 ? 'is-accent' : '') + '">⚙️ Filters' + (advCount > 0 ? ' (' + advCount + ')' : '') + '</button>'
-    + '</div>'
+    + '<button onclick="openAddRecipeModal()" class="mh-btn-cta px-3 py-1.5 text-xs">+ Add</button>'
+    + '</div></div>'
+    + '<input type="search" value="' + esc(UI.recipeSearch) + '" oninput="UI.recipeSearch=this.value;renderApp()" placeholder="Search recipes or ingredients..." class="mh-input w-full px-3.5 py-2 text-xs" />'
+    + communityBarProminent
+    + '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + tier1Bar + '</div>'
     + (tier2Bar ? '<div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + tier2Bar + '</div>' : '')
-    + communityBar
     + advDrawer
     + (hasFilters ? '<div class="flex items-center justify-between text-[11px]" style="color:var(--ink-muted);"><span>Showing ' + filtered.length + ' recipes</span><button onclick="clearAllRecipeFilters()" class="font-bold underline" style="color:var(--structure);">Clear All Filters</button></div>' : '')
     + '</div>'
