@@ -1,0 +1,175 @@
+:root {
+  /* 80% Canvas */
+  --bg-canvas: #F7F9F7;
+  --bg-card: #FFFFFF;
+  --border-subtle: #E2E8E4;
+
+  /* 19% Structure */
+  --structure: #1B4332;
+  --structure-soft: #E9F0EC;
+  --ink-primary: #14261E;
+  --ink-muted: #52665C;
+
+  /* 1% Active Module Accent (myhome-kitchen: Roasted Terracotta) */
+  --accent-cta: #E07A5F;
+  --accent-cta-hover: #CF694E;
+  --accent-soft: #FDF1ED;
+
+  /* Radii & Spacing Tokens */
+  --radius-card: 16px;
+  --radius-badge: 6px;
+  --radius-pill: 999px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 10px);
+}
+
+/* Cards (Law of Common Region) */
+.mh-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+/* Primary 1% Accent CTA */
+.mh-btn-cta {
+  background-color: var(--accent-cta);
+  color: #FFFFFF;
+  border-radius: 12px;
+  font-weight: 700;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.mh-btn-cta:hover { background-color: var(--accent-cta-hover); }
+.mh-btn-cta:active { transform: scale(0.985); }
+
+/* Structural Dark Forest Button */
+.mh-btn-primary {
+  background-color: var(--structure);
+  color: #FFFFFF;
+  border-radius: 12px;
+  font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+.mh-btn-primary:active { transform: scale(0.985); }
+
+.mh-btn-ghost {
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+/* Law of Similarity: 999px pills strictly for interactive chips & quick-adds */
+.mh-pill {
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--ink-muted);
+  font-weight: 600;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.mh-pill.is-active {
+  background: var(--structure);
+  border-color: var(--structure);
+  color: #FFFFFF;
+}
+.mh-pill.is-accent {
+  background: var(--accent-cta);
+  border-color: var(--accent-cta);
+  color: #FFFFFF;
+}
+
+/* Static Metadata Badges (Subtle Rounded Rectangles) */
+.mh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-badge);
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  background: var(--structure-soft);
+  color: var(--structure);
+}
+.mh-badge-muted {
+  background: var(--bg-canvas);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-subtle);
+}
+.mh-badge-accent {
+  background: var(--accent-soft);
+  color: #B44D32;
+  border: 1px solid #F5CFC3;
+}
+.mh-badge-solid-accent {
+  background: var(--accent-cta);
+  color: #FFFFFF;
+}
+
+/* Bottom Navigation */
+.mh-nav-btn {
+  color: var(--ink-muted);
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+.mh-nav-btn.is-active {
+  color: var(--structure);
+  font-weight: 700;
+}
+.mh-nav-btn.is-active .mh-nav-indicator {
+  background-color: var(--structure);
+}
+
+/* 16:9 Recipe Thumbnail Standard */
+.mh-aspect-16-9 {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Hide scrollbars on horizontal shelves */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Circular Health Rings */
+.mh-ring-track {
+  stroke: rgba(255, 255, 255, 0.22);
+  fill: none;
+}
+.mh-ring-fill {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+/* Inputs */
+.mh-input {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  color: var(--ink-primary);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.mh-input:focus {
+  border-color: var(--structure);
+  background: #FFFFFF;
+}
