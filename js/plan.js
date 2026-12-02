@@ -1,7 +1,7 @@
 /* ============================================================
-   myhome-kitchen — Upgraded Meal Plan Tab (Milestone 4B)
-   Breakfast/Lunch/Dinner Day Cards, Smart Pantry-Match Slot Picker,
-   Batch-Cook Linked Leftovers, 14-Day Auto-Fill & List Generator
+   myhome-kitchen — Upgraded Meal Plan Tab + Plan Health Card
+   Breakfast/Lunch/Dinner Day Cards, Plan-Driven Weekly Health,
+   Smart Pantry-Match Slot Picker, Batch-Cook & List Generator
    ============================================================ */
 
 const PLAN_SLOTS = ['Breakfast', 'Lunch', 'Dinner'];
@@ -15,7 +15,7 @@ let PLAN_PICKER = {
   tier2: '',
   maxPrep: 0,
   dietary: [],
-  sortBy: 'pantry' // 'pantry' | 'plants' | 'az'
+  sortBy: 'pantry'
 };
 
 /* ==================== PLAN HELPERS ==================== */
@@ -94,7 +94,6 @@ function getDayNutritionSummary(day) {
 function getWeekPlannedStats() {
   let filled = 0;
   let batchCount = 0;
-  const dedupPlants = {};
 
   DAYS_OF_WEEK.forEach(function(day) {
     PLAN_SLOTS.forEach(function(mt) {
@@ -102,20 +101,65 @@ function getWeekPlannedStats() {
       if (!slot || !slot.selected_recipe) return;
       filled++;
       if (slot.is_batch_cook) batchCount++;
-      const rec = getRecipeForSlot(slot);
-      if (!rec) return;
-      const nutr = analyzeRecipeNutrition(rec);
-      (nutr.plant_entries || []).forEach(function(p) {
-        const k = normTag(p.name);
-        if (!k) return;
-        const pts = Number(p.awarded_points) || 0;
-        if (!dedupPlants[k] || pts > dedupPlants[k]) dedupPlants[k] = pts;
-      });
     });
   });
 
-  const weekPlants = Math.round(Object.values(dedupPlants).reduce((s, v) => s + v, 0) * 10) / 10;
-  return { filled: filled, batchCount: batchCount, weekPlants: weekPlants };
+  return { filled: filled, batchCount: batchCount };
+}
+
+/* ==================== PLAN-ONLY WEEKLY HEALTH CARD ==================== */
+
+function renderPlannedHealthSummaryCard() {
+  if (typeof getPlannedWeeklyHealthStats !== 'function') return '';
+  const h = getPlannedWeeklyHealthStats();
+  const s = SETTINGS || {};
+  const plantTarget = Number(s.target_plant_points) || 30;
+  const biomeTarget = Number(s.target_biome_boosts) || 2;
+  const fibreTarget = Number(s.target_fibre_g) || 30;
+  const showCals = s.show_calorie_predictions !== false;
+
+  const rainbowDots = (typeof RAINBOW_GROUPS !== 'undefined' ? RAINBOW_GROUPS : []).map(function(g) {
+    const hit = h.rainbowColours.includes(g.name);
+    return '<span title="' + esc(g.name) + '" class="w-3.5 h-3.5 rounded-full inline-block border" style="background:' + (hit ? g.hex : 'transparent') + '; border-color:' + g.hex + '; opacity:' + (hit ? '1' : '0.35') + ';"></span>';
+  }).join('');
+
+  return '<div onclick="openPlannedHealthDrawer()" class="mh-card p-4 space-y-3 cursor-pointer active:scale-[0.995] transition">'
+    + '<div class="flex items-center justify-between gap-2">'
+    + '<div>'
+    + '<p class="text-xs font-extrabold uppercase tracking-wider" style="color:var(--structure);">Weekly Health &amp; Plant Points</p>'
+    + '<p class="text-[11px]" style="color:var(--ink-muted);">Live forecast from your planned meals</p>'
+    + '</div>'
+    + '<span class="mh-pill px-2.5 py-1 text-[11px]" style="color:var(--structure);">Breakdown →</span>'
+    + '</div>'
+
+    + '<div class="grid grid-cols-2 gap-2.5">'
+    + '<div class="p-2.5 rounded-xl flex items-center gap-2.5" style="background:var(--bg-canvas); border:1px solid var(--border-subtle);">'
+    + '<div class="relative shrink-0 inline-flex items-center justify-center">'
+    + buildRingSvg(h.weeklyPlants, plantTarget, '#1B4332', 48)
+    + '<span class="absolute text-[11px] font-extrabold" style="color:var(--structure);">' + h.weeklyPlants + '</span></div>'
+    + '<div class="min-w-0">'
+    + '<p class="text-xs font-extrabold leading-tight">Plant Points</p>'
+    + '<p class="text-[11px]" style="color:var(--ink-muted);">' + h.weeklyPlants + ' / ' + plantTarget + ' target</p>'
+    + '</div></div>'
+
+    + '<div class="p-2.5 rounded-xl flex items-center gap-2.5" style="background:var(--bg-canvas); border:1px solid var(--border-subtle);">'
+    + '<div class="relative shrink-0 inline-flex items-center justify-center">'
+    + buildRingSvg(h.avgDailyBiome, biomeTarget, '#E07A5F', 48)
+    + '<span class="absolute text-[11px] font-extrabold" style="color:var(--accent-cta);">' + h.avgDailyBiome + '</span></div>'
+    + '<div class="min-w-0">'
+    + '<p class="text-xs font-extrabold leading-tight">Biome Boosts</p>'
+    + '<p class="text-[11px]" style="color:var(--ink-muted);">' + h.avgDailyBiome + ' / ' + biomeTarget + ' per day</p>'
+    + '</div></div></div>'
+
+    + '<div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t text-[11px]" style="border-color:var(--border-subtle); color:var(--ink-muted);">'
+    + '<div class="flex items-center gap-1.5">'
+    + '<span>Rainbow ' + h.rainbowColours.length + '/5</span>'
+    + '<span class="flex items-center gap-1">' + rainbowDots + '</span>'
+    + '</div>'
+    + '<div class="flex items-center gap-2 font-semibold">'
+    + '<span>Fibre ' + h.dailyAvgFibre + '/' + fibreTarget + 'g</span>'
+    + (showCals && h.plannedDayCount > 0 ? '<span>· ~' + h.dailyAvgKcal + ' kcal/d</span>' : '')
+    + '</div></div></div>';
 }
 
 /* ==================== MAIN PLAN VIEW ==================== */
@@ -125,7 +169,6 @@ function renderPlanView(app) {
   const showCals = !SETTINGS || SETTINGS.show_calorie_predictions !== false;
   const todayName = typeof getBrisbaneDayName === 'function' ? getBrisbaneDayName() : '';
   const stats = getWeekPlannedStats();
-  const plantTarget = Number(SETTINGS && SETTINGS.target_plant_points) || 30;
 
   const dayCards = DAYS_OF_WEEK.map(function(day) {
     const isToday = day === todayName;
@@ -147,7 +190,6 @@ function renderPlanView(app) {
       const nextDayShort = getNextPlanDay(day).slice(0, 3);
       const prevDayShort = getPrevPlanDay(day).slice(0, 3);
 
-      // Empty Slot
       if (!hasMeal) {
         return '<div class="flex items-center justify-between gap-2 py-2 border-t" style="border-color:var(--border-subtle);">'
           + '<span class="text-[11px] font-bold uppercase tracking-wider w-20 shrink-0" style="color:var(--ink-muted);">' + mealType + '</span>'
@@ -155,7 +197,6 @@ function renderPlanView(app) {
           + '</div>';
       }
 
-      // Linked Leftovers Slot (Uniform Connectedness styling)
       if (slot.is_leftovers) {
         return '<div class="mt-2 p-2.5 rounded-xl border space-y-1.5" style="background:var(--accent-soft); border-color:#F5CFC3; border-left:3px solid var(--accent-cta);">'
           + '<div class="flex items-center justify-between gap-2">'
@@ -170,7 +211,6 @@ function renderPlanView(app) {
           + '</div></div>';
       }
 
-      // Standard Populated Meal Slot (Law of Proximity: +/- stepper right next to meal title)
       const isDinner = mealType === 'Dinner';
       const batchActive = Boolean(slot.is_batch_cook);
       const match = rec ? getRecipePantryMatch(rec) : null;
@@ -185,14 +225,11 @@ function renderPlanView(app) {
         + '</div>'
         + '<button onclick="' + (rec ? 'openRecipeModal(\'' + rec.id + '\',false,\'' + slot.id + '\')' : 'openSlotPicker(\'' + day + '\',\'' + mealType + '\')') + '" class="text-left text-sm font-bold leading-snug mt-0.5 hover:underline block">' + esc(slot.selected_recipe) + '</button>'
         + '</div>'
-        // Inline +/- serving stepper adjacent to meal title
         + '<div class="flex items-center gap-1 shrink-0 pt-1">'
         + '<button onclick="stepSlotServings(\'' + day + '\',\'' + mealType + '\',-1)" class="w-7 h-7 rounded-full border bg-white font-bold text-xs flex items-center justify-center" style="border-color:var(--border-subtle);">−</button>'
         + '<span class="w-7 text-center text-xs font-extrabold" title="Servings">' + serves + '</span>'
         + '<button onclick="stepSlotServings(\'' + day + '\',\'' + mealType + '\',1)" class="w-7 h-7 rounded-full border bg-white font-bold text-xs flex items-center justify-center" style="border-color:var(--border-subtle);">+</button>'
         + '</div></div>'
-
-        // Slot controls row
         + '<div class="flex items-center justify-between gap-1.5 flex-wrap">'
         + '<div class="flex items-center gap-1.5 flex-wrap">'
         + '<button onclick="openSlotPicker(\'' + day + '\',\'' + mealType + '\')" class="mh-pill px-2.5 py-0.5 text-[11px]">Swap</button>'
@@ -218,17 +255,15 @@ function renderPlanView(app) {
       + '</div>';
   }).join('');
 
-  app.innerHTML = '<div class="mh-card p-4 space-y-3">'
-    + '<div class="flex items-center justify-between gap-2">'
+  app.innerHTML = renderPlannedHealthSummaryCard()
+    + '<div class="mh-card p-3.5 flex items-center justify-between gap-2">'
     + '<div>'
-    + '<h2 class="text-base font-extrabold">Weekly Meal Plan</h2>'
-    + '<p class="text-xs" style="color:var(--ink-muted);">' + stats.filled + ' meals planned · Est. <strong>' + stats.weekPlants + ' / ' + plantTarget + '</strong> weekly Plant Points</p>'
+    + '<h2 class="text-sm font-extrabold">Weekly Meal Plan</h2>'
+    + '<p class="text-[11px]" style="color:var(--ink-muted);">' + stats.filled + ' meals · 14-day repeat guardrail' + (stats.batchCount > 0 ? ' · ' + stats.batchCount + ' batch cook' + (stats.batchCount > 1 ? 's' : '') : '') + '</p>'
     + '</div>'
-    + '<button onclick="autoFillPlan()" class="mh-btn-primary px-3.5 py-2 text-xs shrink-0">✨ Auto-Fill</button>'
-    + '</div>'
-    + '<div class="flex items-center justify-between gap-2 pt-2 border-t text-[11px]" style="border-color:var(--border-subtle); color:var(--ink-muted);">'
-    + '<span>14-day repeat guardrail active' + (stats.batchCount > 0 ? ' · ' + stats.batchCount + ' batch cook' + (stats.batchCount > 1 ? 's' : '') : '') + '</span>'
-    + (stats.filled > 0 ? '<button onclick="clearEntireWeekPlan()" class="font-bold underline" style="color:var(--ink-muted);">Clear Week</button>' : '')
+    + '<div class="flex items-center gap-1.5 shrink-0">'
+    + (stats.filled > 0 ? '<button onclick="clearEntireWeekPlan()" class="mh-btn-ghost px-2.5 py-2 text-xs">Clear</button>' : '')
+    + '<button onclick="autoFillPlan()" class="mh-btn-primary px-3 py-2 text-xs">✨ Auto-Fill</button>'
     + '</div></div>'
     + '<div class="space-y-3">' + dayCards + '</div>'
     + '<button onclick="generateListFromPlan()" class="mh-btn-cta w-full py-3.5 text-sm shadow-sm">🛒 Generate List</button>';
@@ -258,7 +293,7 @@ function openSlotPicker(day, mealType) {
 
 function setPickerTier1(slug) {
   PLAN_PICKER.tier1 = slug;
-  PLAN_PICKER.tier2 = ''; // Clear incompatible Tier 2 sub-filter
+  PLAN_PICKER.tier2 = '';
   renderSlotPickerModal();
 }
 
@@ -440,7 +475,6 @@ async function pickRecipeForSlot(recipeId) {
       cooked_at: null
     });
 
-    // If this Dinner slot was already Batch Cook ON, keep next-day Lunch synced
     if (mealType === 'Dinner' && saved.is_batch_cook) {
       await syncLinkedLeftoversLunch(saved);
     }
@@ -478,7 +512,6 @@ async function toggleBatchCook(day) {
       await syncLinkedLeftoversLunch(dinner);
       showToast('Batch Cook ON — doubled for Shop & linked to ' + getNextPlanDay(day) + ' Lunch 🔁', 'accent');
     } else {
-      // Remove any linked Leftovers lunch slot
       const linked = STATE.weeklyPlan.find(p => p.linked_from_plan_id === dinner.id);
       if (linked) {
         await sb.from('weekly_plan').delete().eq('id', linked.id);
@@ -511,7 +544,6 @@ async function clearPlanSlot(day, mealType) {
   const slot = getPlanSlot(day, mealType);
   if (!slot) return;
   try {
-    // If clearing a Leftovers Lunch, also untoggle its parent Dinner's is_batch_cook
     if (slot.is_leftovers && slot.linked_from_plan_id) {
       const parent = STATE.weeklyPlan.find(p => p.id === slot.linked_from_plan_id);
       if (parent) {
@@ -520,7 +552,6 @@ async function clearPlanSlot(day, mealType) {
       }
     }
 
-    // If clearing a Batch-Cook Dinner, also remove its linked next-day Leftovers Lunch
     if (slot.is_batch_cook) {
       const child = STATE.weeklyPlan.find(p => p.linked_from_plan_id === slot.id);
       if (child) {
@@ -552,7 +583,6 @@ async function autoFillPlan() {
   const alreadyPlanned = new Set(STATE.weeklyPlan.map(p => normTag(p.selected_recipe)).filter(Boolean));
   const defServes = Number(SETTINGS && SETTINGS.default_servings) || 4;
 
-  // Prefer dinner/main recipes not cooked in the last 14 days
   let pool = STATE.recipes.filter(function(r) {
     const occ = normTag(r.primary_occasion || 'dinner');
     const isMain = occ === 'dinner' || occ === 'lunch' || occ === '';
@@ -560,7 +590,6 @@ async function autoFillPlan() {
     return isMain && notRecent && !alreadyPlanned.has(normTag(r.recipe_name));
   });
 
-  // Fallback if all recipes were cooked recently
   if (pool.length === 0) {
     pool = STATE.recipes.filter(r => !alreadyPlanned.has(normTag(r.recipe_name)));
   }
@@ -644,7 +673,6 @@ function parsePlanIngredientLine(line) {
 }
 
 async function generateListFromPlan() {
-  // Exclude linked leftovers so ingredients are never double-counted
   const activeSlots = STATE.weeklyPlan.filter(p => p.selected_recipe && !p.is_leftovers);
   if (activeSlots.length === 0) {
     showToast('Add at least one meal to your Plan first.', 'error');
@@ -680,7 +708,6 @@ async function generateListFromPlan() {
         const parsed = parsePlanIngredientLine(scaled);
         if (!parsed.keyName) return;
 
-        // Subtract items already in Pantry
         const haveInPantry = inStock.some(st => parsed.keyName === st || parsed.keyName.includes(st) || st.includes(parsed.keyName));
         if (haveInPantry) return;
 
@@ -701,7 +728,6 @@ async function generateListFromPlan() {
       });
     });
 
-    // Replace previous meal-plan generated food rows while preserving Household, Extra & Essential items
     const oldPlanIds = STATE.shoppingList
       .filter(s => s.item_type !== 'household' && s.quantity_needed !== 'Extra' && s.quantity_needed !== 'Essential')
       .map(s => s.id);
