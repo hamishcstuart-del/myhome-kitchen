@@ -1,0 +1,10 @@
+{
+  "name": "myhome-kitchen",
+  "short_name": "myhome",
+  "description": "Household meal planning, recipes, pantry, shopping & plant-point nutrition.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F9F7",
+  "theme_color": "#1B4332",
+  "orientation": "portrait-primary"
+}
