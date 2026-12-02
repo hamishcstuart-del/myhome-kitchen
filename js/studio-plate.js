@@ -1,5 +1,6 @@
 /* ============================================================
    myhome-kitchen — Studio Plate (AI Food Photography & Replating)
+   Live 16:9 Camera Viewfinder + Native Camera + Gallery Upload
    ============================================================ */
 
 const STUDIO_PRESETS = [
@@ -20,19 +21,39 @@ const STUDIO_PRESETS = [
   }
 ];
 
+let STUDIO_CAMERA_STREAM = null;
+
 let STUDIO_DRAFT = {
   recipeId: null,
   recipeTitle: '',
   ingredients: '',
-  mode: 'enhance',          // 'enhance' | 'original'
+  mode: 'enhance',
   preset: 'botanical_daylight',
-  origCompressed: null,     // { dataUrl, base64, mimeType, blob }
-  enhancedResult: null,     // { dataUrl, base64, mimeType, blob, preset }
+  cameraActive: false,
+  facingMode: 'environment',
+  origCompressed: null,
+  enhancedResult: null,
   comparePct: 50,
   isProcessing: false,
   errorMsg: '',
-  onSaved: null             // callback({ image_url, original_image_url, image_style_preset })
+  onSaved: null
 };
+
+const _origCloseModalForStudio = window.closeModal;
+window.closeModal = function() {
+  stopStudioCamera();
+  if (typeof _origCloseModalForStudio === 'function') _origCloseModalForStudio();
+};
+
+function stopStudioCamera() {
+  if (STUDIO_CAMERA_STREAM) {
+    try {
+      STUDIO_CAMERA_STREAM.getTracks().forEach(function(t) { t.stop(); });
+    } catch (e) {}
+    STUDIO_CAMERA_STREAM = null;
+  }
+  STUDIO_DRAFT.cameraActive = false;
+}
 
 function canvasSupportsWebp() {
   try {
@@ -70,7 +91,6 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([arr], { type: mime });
 }
 
-// Compresses to max 1024px for fast mobile upload, or center-crops to crisp 16:9 (1200x675) for Storage
 async function processImageCanvas(sourceDataUrl, opts) {
   const img = await loadImageFromSource(sourceDataUrl);
   const canvas = document.createElement('canvas');
@@ -114,12 +134,15 @@ async function processImageCanvas(sourceDataUrl, opts) {
 }
 
 function openStudioPlateModal(opts) {
+  stopStudioCamera();
   STUDIO_DRAFT = {
     recipeId: (opts && opts.recipeId) || null,
     recipeTitle: (opts && opts.recipeTitle) || '',
     ingredients: (opts && opts.ingredients) || '',
     mode: 'enhance',
     preset: (opts && opts.preset) || 'botanical_daylight',
+    cameraActive: false,
+    facingMode: 'environment',
     origCompressed: null,
     enhancedResult: null,
     comparePct: 50,
@@ -130,6 +153,72 @@ function openStudioPlateModal(opts) {
   renderStudioPlateModal();
 }
 
+function resetStudioToCapture() {
+  stopStudioCamera();
+  STUDIO_DRAFT.origCompressed = null;
+  STUDIO_DRAFT.enhancedResult = null;
+  STUDIO_DRAFT.errorMsg = '';
+  renderStudioPlateModal();
+}
+
+async function startStudioCamera() {
+  STUDIO_DRAFT.errorMsg = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    const fallback = document.getElementById('studioNativeCameraInput');
+    if (fallback) fallback.click();
+    return;
+  }
+
+  stopStudioCamera();
+  STUDIO_DRAFT.cameraActive = true;
+  renderStudioPlateModal();
+
+  try {
+    STUDIO_CAMERA_STREAM = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: STUDIO_DRAFT.facingMode || 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: false
+    });
+    const vid = document.getElementById('studioCameraVideo');
+    if (vid) {
+      vid.srcObject = STUDIO_CAMERA_STREAM;
+      await vid.play();
+    }
+  } catch (err) {
+    stopStudioCamera();
+    STUDIO_DRAFT.errorMsg = 'Live camera permission unavailable — use "Phone Camera App" or "Upload from Gallery" below.';
+    renderStudioPlateModal();
+  }
+}
+
+function flipStudioCamera() {
+  STUDIO_DRAFT.facingMode = STUDIO_DRAFT.facingMode === 'environment' ? 'user' : 'environment';
+  startStudioCamera();
+}
+
+async function captureStudioCameraFrame() {
+  const vid = document.getElementById('studioCameraVideo');
+  if (!vid || !vid.videoWidth) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = vid.videoWidth;
+  canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0, canvas.width, canvas.height);
+  const rawUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+  stopStudioCamera();
+  try {
+    STUDIO_DRAFT.origCompressed = await processImageCanvas(rawUrl, { force16x9: true, width: 1024, quality: 0.84, preferJpeg: true });
+    renderStudioPlateModal();
+  } catch (err) {
+    STUDIO_DRAFT.errorMsg = err.message || 'Could not capture photo.';
+    renderStudioPlateModal();
+  }
+}
+
 function renderStudioPlateModal() {
   const used = Number(HOUSEHOLD && HOUSEHOLD.studio_enhancements_used) || 0;
   const limit = Number(HOUSEHOLD && HOUSEHOLD.studio_enhancements_limit) || 30;
@@ -137,28 +226,51 @@ function renderStudioPlateModal() {
 
   let html = '';
 
+  if (STUDIO_DRAFT.cameraActive && !STUDIO_DRAFT.origCompressed) {
+    html = '<div class="space-y-3.5">'
+      + '<div class="relative rounded-2xl overflow-hidden bg-black border" style="border-color:var(--border-subtle); aspect-ratio:16/9;">'
+      + '<video id="studioCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>'
+      + '<div class="pointer-events-none absolute inset-3 border border-white/45 rounded-xl"></div>'
+      + '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white">16:9 Frame</span>'
+      + '</div>'
+      + '<div class="flex gap-2">'
+      + '<button type="button" onclick="stopStudioCamera();renderStudioPlateModal()" class="mh-btn-ghost px-3 py-3 text-xs">Cancel</button>'
+      + '<button type="button" onclick="flipStudioCamera()" class="mh-btn-ghost px-3 py-3 text-xs">🔄 Flip</button>'
+      + '<button type="button" onclick="captureStudioCameraFrame()" class="mh-btn-cta flex-1 py-3 text-sm">📸 Snap Photo</button>'
+      + '</div></div>';
+    openModal('📸 Snap Your Plate', html);
+    return;
+  }
+
   if (!STUDIO_DRAFT.origCompressed) {
-    html = '<div class="space-y-4">'
+    const errHtml = STUDIO_DRAFT.errorMsg
+      ? '<p class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">' + esc(STUDIO_DRAFT.errorMsg) + '</p>'
+      : '';
+
+    html = '<div class="space-y-3.5">'
       + '<div class="p-4 rounded-2xl border text-center space-y-2" style="background:var(--bg-canvas); border-color:var(--border-subtle);">'
       + '<div class="text-3xl">📸</div>'
       + '<p class="text-sm font-extrabold">' + esc(STUDIO_DRAFT.recipeTitle || 'Snap Your Plate') + '</p>'
-      + '<p class="text-xs" style="color:var(--ink-muted);">Upload a quick kitchen photo — keep it as-is or let Studio Plate artfully replate and light it in 16:9 editorial style.</p>'
+      + '<p class="text-xs" style="color:var(--ink-muted);">Take a photo directly with your camera or choose from gallery — then keep original or enhance with Studio Plate.</p>'
       + '<span class="mh-badge">✨ ' + remaining + ' / ' + limit + ' Studio Plate credits left this month</span>'
       + '</div>'
-      + '<label class="mh-btn-cta block w-full py-3.5 text-center text-sm cursor-pointer">📷 Take or Choose Food Photo'
+      + errHtml
+      + '<button type="button" onclick="startStudioCamera()" class="mh-btn-cta w-full py-3.5 text-sm">📸 Open Live Camera (16:9)</button>'
+      + '<div class="grid grid-cols-2 gap-2">'
+      + '<label class="mh-btn-primary py-2.5 text-center text-xs cursor-pointer">📱 Phone Camera App'
+      + '<input id="studioNativeCameraInput" type="file" accept="image/*" capture="environment" onchange="handleStudioFilePick(event)" class="hidden" /></label>'
+      + '<label class="mh-btn-ghost py-2.5 text-center text-xs cursor-pointer">🖼️ Upload from Gallery'
       + '<input type="file" accept="image/*" onchange="handleStudioFilePick(event)" class="hidden" /></label>'
-      + '</div>';
+      + '</div></div>';
     openModal('✨ Studio Plate Photo', html);
     return;
   }
 
-  // Toggle: Enhance & Replate vs Keep Original
   const modeToggle = '<div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl text-xs font-semibold" style="background:var(--bg-canvas); border:1px solid var(--border-subtle);">'
     + '<button type="button" onclick="STUDIO_DRAFT.mode=\'enhance\';renderStudioPlateModal()" class="py-2 rounded-lg ' + (STUDIO_DRAFT.mode === 'enhance' ? 'bg-white shadow-2xs' : '') + '" style="color:' + (STUDIO_DRAFT.mode === 'enhance' ? 'var(--structure)' : 'var(--ink-muted)') + ';">✨ Enhance &amp; Replate</button>'
     + '<button type="button" onclick="STUDIO_DRAFT.mode=\'original\';renderStudioPlateModal()" class="py-2 rounded-lg ' + (STUDIO_DRAFT.mode === 'original' ? 'bg-white shadow-2xs' : '') + '" style="color:' + (STUDIO_DRAFT.mode === 'original' ? 'var(--structure)' : 'var(--ink-muted)') + ';">📷 Keep Original</button>'
     + '</div>';
 
-  // Preview Area (Before/After comparison when enhanced exists)
   let previewHtml = '';
   if (STUDIO_DRAFT.mode === 'enhance' && STUDIO_DRAFT.enhancedResult) {
     const pct = STUDIO_DRAFT.comparePct;
@@ -188,7 +300,6 @@ function renderStudioPlateModal() {
       + '</div>';
   }
 
-  // Style Presets (shown when in Enhance mode)
   const presetsHtml = STUDIO_DRAFT.mode === 'enhance'
     ? '<div class="space-y-1.5">'
       + '<div class="flex items-center justify-between text-[11px]">'
@@ -207,11 +318,10 @@ function renderStudioPlateModal() {
     ? '<p class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">' + esc(STUDIO_DRAFT.errorMsg) + '</p>'
     : '';
 
-  // Action Buttons
   let actionsHtml = '';
   if (STUDIO_DRAFT.mode === 'original') {
     actionsHtml = '<div class="flex gap-2">'
-      + '<label class="mh-btn-ghost px-3 py-2.5 text-xs cursor-pointer">Change<input type="file" accept="image/*" onchange="handleStudioFilePick(event)" class="hidden" /></label>'
+      + '<button type="button" onclick="resetStudioToCapture()" class="mh-btn-ghost px-3 py-2.5 text-xs">Retake</button>'
       + '<button type="button" onclick="saveStudioPlatePhoto(false)" class="mh-btn-cta flex-1 py-2.5 text-xs">Save Original (16:9)</button></div>';
   } else if (STUDIO_DRAFT.enhancedResult) {
     actionsHtml = '<div class="space-y-2">'
@@ -222,7 +332,7 @@ function renderStudioPlateModal() {
       + '</div></div>';
   } else {
     actionsHtml = '<div class="flex gap-2">'
-      + '<label class="mh-btn-ghost px-3 py-2.5 text-xs cursor-pointer">Change<input type="file" accept="image/*" onchange="handleStudioFilePick(event)" class="hidden" /></label>'
+      + '<button type="button" onclick="resetStudioToCapture()" class="mh-btn-ghost px-3 py-2.5 text-xs">Retake</button>'
       + '<button type="button" ' + (STUDIO_DRAFT.isProcessing ? 'disabled' : '') + ' onclick="runStudioPlateEnhance()" class="mh-btn-cta flex-1 py-2.5 text-xs">' + (STUDIO_DRAFT.isProcessing ? 'Enhancing...' : '✨ Generate Studio Plate') + '</button></div>';
   }
 
@@ -238,7 +348,6 @@ async function handleStudioFilePick(e) {
   STUDIO_DRAFT.enhancedResult = null;
   try {
     const rawUrl = await fileToDataUrl(file);
-    // Compress raw phone photo to 16:9 1024px preview for fast upload
     STUDIO_DRAFT.origCompressed = await processImageCanvas(rawUrl, { force16x9: true, width: 1024, quality: 0.84, preferJpeg: true });
     renderStudioPlateModal();
   } catch (err) {
@@ -286,7 +395,6 @@ async function runStudioPlateEnhance() {
     }
 
     const aiDataUrl = 'data:' + (data.mimeType || 'image/png') + ';base64,' + data.enhancedBase64;
-    // Standardize to crisp 1200x675 16:9 .webp
     const std = await processImageCanvas(aiDataUrl, { force16x9: true, width: 1200, quality: 0.86 });
     STUDIO_DRAFT.enhancedResult = Object.assign({}, std, { preset: STUDIO_DRAFT.preset });
     STUDIO_DRAFT.comparePct = 40;
@@ -317,7 +425,6 @@ async function saveStudioPlatePhoto(useEnhanced) {
     const baseKey = HOUSEHOLD.id + '/' + (STUDIO_DRAFT.recipeId || ('draft_' + stamp));
     const ext = canvasSupportsWebp() ? 'webp' : 'jpg';
 
-    // Always standardize original to 16:9 1200x675 and store so user can revert later
     const origStd = await processImageCanvas(STUDIO_DRAFT.origCompressed.dataUrl, { force16x9: true, width: 1200, quality: 0.84 });
     const origUrl = await uploadBlobToRecipeImages(baseKey + '_orig_' + stamp + '.' + ext, origStd.blob, origStd.mimeType);
 
