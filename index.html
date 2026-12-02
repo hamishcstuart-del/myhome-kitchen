@@ -57,25 +57,6 @@
           <span class="text-base font-extrabold tracking-tight truncate">myhome-kitchen</span>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="healthPillBtn" onclick="openHealthDrawer()" class="flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 active:scale-[0.98] transition" title="Open Weekly Health & Plant Points">
-            <span class="flex items-center gap-1">
-              <svg width="20" height="20" viewBox="0 0 24 24" class="-rotate-90">
-                <circle cx="12" cy="12" r="9" stroke-width="3" class="mh-ring-track" />
-                <circle id="ringPlantsArc" cx="12" cy="12" r="9" stroke-width="3" stroke="#86EFAC" stroke-dasharray="56.55" stroke-dashoffset="56.55" class="mh-ring-fill" />
-              </svg>
-              <span id="ringPlantsText" class="text-[11px] font-bold">0/30</span>
-            </span>
-            <span class="w-px h-3.5 bg-white/20"></span>
-            <span class="flex items-center gap-1">
-              <svg width="20" height="20" viewBox="0 0 24 24" class="-rotate-90">
-                <circle cx="12" cy="12" r="9" stroke-width="3" class="mh-ring-track" />
-                <circle id="ringBiomeArc" cx="12" cy="12" r="9" stroke-width="3" stroke="#FDBA74" stroke-dasharray="56.55" stroke-dashoffset="56.55" class="mh-ring-fill" />
-              </svg>
-              <span id="ringBiomeText" class="text-[11px] font-bold">0/2</span>
-            </span>
-          </button>
-
           <button onclick="openSettingsDrawer()" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center text-sm" aria-label="Settings" title="Settings & Preferences">
             ⚙️
           </button>
@@ -160,14 +141,14 @@
     </div>
   </div>
 
- <!-- Modular App Scripts -->
+<!-- Modular App Scripts -->
   <script src="js/core.js?v=3"></script>
   <script src="js/onboarding.js?v=3"></script>
   <script src="js/views.js?v=3"></script>
   <script src="js/studio-plate.js?v=4"></script>
   <script src="js/recipes.js?v=4"></script>
-  <script src="js/plan.js?v=5"></script>
+  <script src="js/plan.js?v=8"></script>
   <script src="js/pantry-shop.js?v=6"></script>
-  <script src="js/health-settings.js?v=7"></script>
+  <script src="js/health-settings.js?v=8"></script>
 </body>
 </html>
